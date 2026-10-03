@@ -3,6 +3,37 @@ import * as XLSX from 'xlsx';
 import { readWorkbook, mapImportRows, prepareImport, exportWorkbook } from '../src/lib/importers';
 import { newComponent } from '../src/lib/model';
 describe('spreadsheet imports', () => {
+  it('reads the supplied LCSC order-export layout as UTF-8, including euro and micro symbols', () => {
+    const csv =
+      'LCSC Part Number,Manufacture Part Number,Manufacturer,Customer NO.,Package,Description,RoHS,Quantity,Unit Price(€),Ext.Price(€),Estimated lead time (business days),Updated lead time,Date Code / Lot No.\nC123456,TEST-MCU,Example,,QFN-16,Test 10µA component,YES,10,1.00,10.00,,,\n';
+    const wb = readWorkbook(new TextEncoder().encode(csv));
+    const [row] = mapImportRows(wb.rows, wb.mapping);
+    expect(wb.headers).toContain('Unit Price(€)');
+    expect(row.error).toBe('');
+    expect(row.component).toMatchObject({
+      mpn: 'TEST-MCU',
+      supplierPart: 'C123456',
+      category: 'Other',
+      description: 'Test 10µA component',
+      stock: { mode: 'exact', count: 10 },
+    });
+    expect(row.component.attributes).toContainEqual({
+      name: 'Unit Price(€)',
+      value: '1.00',
+      help: '',
+    });
+    expect(row.component.links[0].url).toBe('https://www.lcsc.com/product-detail/C123456.html');
+  });
+  it('maps a supplier taxonomy and retains the original spreadsheet category as an attribute', () => {
+    const wb = readWorkbook(
+      new TextEncoder().encode('MPN,Category,Quantity\nTEST,Embedded/Microcontrollers,4'),
+    );
+    const [row] = mapImportRows(wb.rows, wb.mapping);
+    expect(row.component.category).toBe('Microcontrollers');
+    expect(row.component.attributes.find((a) => a.name === 'Supplier category').value).toBe(
+      'Embedded/Microcontrollers',
+    );
+  });
   const wbBytes = () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(

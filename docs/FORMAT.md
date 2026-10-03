@@ -25,7 +25,9 @@ CREATE TABLE attachments (
 );
 ```
 
-`meta` stores schema version `1` and the inventory UUID. `records.kind` is `component` or `preset`; data is JSON. File bytes are in SQLite BLOBs, not outside paths. Component records reference immutable attachment IDs. `PRAGMA quick_check` runs when opening a file, followed by record validation. The app rejects unsupported schema versions instead of silently migrating them.
+`meta` stores schema version `1` and the inventory UUID. `records.kind` is `component`, `preset`, `project`, or `build`; data is JSON. A project stores normalized BOM rows and inventory selections; a build stores a unique application ID, timestamp, project reference, multiplier, exclusions, and before/after stock receipts. File bytes are in SQLite BLOBs, not outside paths. Component records reference immutable attachment IDs. `PRAGMA quick_check` runs when opening a file, followed by record validation. The app rejects unsupported schema versions instead of silently migrating them.
+
+ICit2 0.2 extends the record kinds without changing the SQLite tables or encryption envelope. It can open 0.1 inventories. ICit2 0.1 rejects files containing project/build records; update every device before sharing a BOM-enabled vault.
 
 Each record has a UUID, a unique revision UUID, an `ancestors` array, and creation/update timestamps. Updates include the previous revision and its ancestors. Timestamps are display metadata, not merge ordering. Deletion writes a tombstone with the same ID and new ancestry. Records with identical revisions are unchanged; ancestor relationships permit automatic updates; unrelated branches create a conflict. Resolving a conflict records both histories as ancestors so the same conflict does not recur on the next merge. Merge requires the same inventory UUID.
 

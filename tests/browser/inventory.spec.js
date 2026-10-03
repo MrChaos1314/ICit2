@@ -173,10 +173,13 @@ test('saved supplier HTML produces an editable draft and credentials can be chan
     name: 'product.html',
     mimeType: 'text/html',
     buffer: Buffer.from(
-      '<script type="application/ld+json">{"@type":"Product","name":"Test MCU","mpn":"MCU123","brand":{"name":"Test"}}</script>',
+      '<script type="application/ld+json">{"@type":"Product","name":"Test MCU","mpn":"MCU123","brand":{"name":"Test"},"category":"Embedded Processors & Controllers/Microcontrollers (MCU/MPU/SOC)"}</script>',
     ),
   });
   await expect(page.getByLabel('Component name *', { exact: true })).toHaveValue('Test MCU');
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('Microcontrollers');
+  await expect(page.getByText(/Supplier: Embedded Processors/)).toBeVisible();
+  await page.getByLabel('Category', { exact: true }).selectOption('Modules');
   await page.getByLabel('Component name *', { exact: true }).fill('My reviewed MCU');
   await page.getByRole('button', { name: 'Save component', exact: true }).click();
   await page.getByRole('button', { name: 'Sync & export', exact: true }).click();
@@ -194,4 +197,59 @@ test('saved supplier HTML produces an editable draft and credentials can be chan
   await page.getByLabel('Vault password', { exact: true }).fill('new-passphrase-456');
   await page.getByRole('button', { name: 'Unlock inventory' }).click();
   await expect(page.getByRole('button', { name: 'Edit My reviewed MCU' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit My reviewed MCU' }).click();
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('Modules');
+  await page.getByRole('button', { name: 'Attributes', exact: true }).click();
+  await expect(page.getByLabel('Attribute 1 value', { exact: true })).toHaveValue(
+    'Embedded Processors & Controllers/Microcontrollers (MCU/MPU/SOC)',
+  );
+});
+
+test('LCSC order categories can be fetched, reviewed, and corrected without changing owned quantities', async ({
+  page,
+}) => {
+  await createVault(page);
+  await page.route('https://www.lcsc.com/product-detail/*', async (route) => {
+    if (route.request().url().includes('C333'))
+      return route.fulfill({ status: 403, body: 'Blocked' });
+    const good = route.request().url().includes('C111');
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      headers: { 'access-control-allow-origin': '*' },
+      body: `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Fetched part', mpn: good ? 'TEST-MCU' : 'DIFFERENT-PART', sku: good ? 'C111' : 'C222', category: 'Embedded/Microcontrollers', offers: { inventoryLevel: 9999 } })}</script>`,
+    });
+  });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'lcsc-order.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'LCSC Part Number,Manufacture Part Number,Manufacturer,Package,Description,Quantity,Unit Price(€)\nC111,TEST-MCU,Example,QFN,10µA MCU,10,1.00\nC222,TEST-CAP,Example,0603,Capacitor,6,0.10\nC333,TEST-RES,Example,0603,Resistor,3,0.01',
+      ),
+    });
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await expect(page.getByLabel('Row 2 category')).toHaveValue('Other');
+  await page.getByRole('button', { name: 'Fetch categories for selected rows' }).click();
+  await expect(page.getByText(/1 categories fetched from 3 checked rows/)).toBeVisible();
+  await expect(page.getByLabel('Row 2 category')).toHaveValue('Microcontrollers');
+  await expect(page.getByLabel('Row 2 quantity')).toHaveValue('10');
+  await expect(page.getByLabel('Row 3 category')).toHaveValue('Other');
+  await expect(page.getByText(/fetched part number could not be verified/)).toBeVisible();
+  await expect(page.getByText(/HTTP 403/)).toBeVisible();
+  await page.getByLabel('Row 3 category').selectOption('Capacitors');
+  await page.getByLabel('Row 4 category').selectOption('Resistors');
+  await page.getByRole('button', { name: 'Import selected parts' }).click();
+  await expect(
+    page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit TEST-MCU' }) }),
+  ).toContainText('10 pcs');
+  await page.getByRole('button', { name: 'Edit TEST-MCU' }).click();
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('Microcontrollers');
+  await page.getByRole('button', { name: 'Attributes', exact: true }).click();
+  await expect(page.getByLabel('Attribute 1 name', { exact: true })).toHaveValue('Unit Price(€)');
+  await expect(page.getByLabel('Attribute 2 value', { exact: true })).toHaveValue(
+    'Embedded/Microcontrollers',
+  );
 });

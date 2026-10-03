@@ -66,11 +66,38 @@ try {
   await page.getByText('Encrypted inventory exported.', { exact: false }).waitFor();
   assert.equal((await readFile(copy)).subarray(0, 8).toString(), 'ICIT2DB1');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
+  const beforeBuild = await readFile(copy);
+  await page.getByRole('button', { name: 'Project BOMs', exact: true }).click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'desktop-bom.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Reference,MPN,Quantity\n"U1,U2",RP2040,2'),
+    });
+  await page.getByRole('button', { name: 'Match inventory' }).click();
+  await page.getByRole('button', { name: 'Preview deduction' }).click();
+  await page.getByRole('button', { name: 'Apply stock deduction' }).click();
+  await page.getByText(/2 pieces recorded as used/).waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  assert.notDeepEqual(await readFile(copy), beforeBuild);
+  assert.equal((await readFile(copy)).includes(Buffer.from('desktop-bom')), false);
   await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
   await page.getByRole('heading', { name: 'Open your component library.' }).waitFor();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory' }).click();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit RP2040' }) })
+    .getByText('12 pcs', { exact: true })
+    .waitFor();
+  await page.getByRole('button', { name: 'Project BOMs', exact: true }).click();
+  await page.getByRole('button', { name: 'Build history', exact: true }).click();
+  await page.getByRole('button', { name: 'View receipt', exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, create, encrypted save, autosave, backup, external-change protection, export recovery copy, lock.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, export recovery copy, BOM deduction and receipt, lock and reopen.',
   );
 } finally {
   await app?.close();

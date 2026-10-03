@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { revision, validateComponent } from './model';
+import { validateBomRecord } from './bom';
 let sqlPromise;
 export async function openDatabase(bytes) {
   sqlPromise ||= initSqlJs({ locateFile: () => wasmUrl });
@@ -50,8 +51,13 @@ export async function openDatabase(bytes) {
         } finally {
           stmt.free();
         }
-        const validated =
-          record.kind === 'component' && !record.deleted ? validateComponent(record) : record;
+        const validated = record.deleted
+          ? record
+          : record.kind === 'component'
+            ? validateComponent(record)
+            : ['project', 'build'].includes(record.kind)
+              ? validateBomRecord(record)
+              : record;
         const r = raw ? validated : revision(validated, old);
         db.run('INSERT OR REPLACE INTO records VALUES (?, ?, ?)', [
           r.id,
@@ -122,11 +128,12 @@ export async function openDatabase(bytes) {
       if (
         !r.id ||
         !r.revision ||
-        !['component', 'preset'].includes(r.kind) ||
+        !['component', 'preset', 'project', 'build'].includes(r.kind) ||
         !Array.isArray(r.ancestors)
       )
         throw new Error('Invalid record in inventory.');
       if (r.kind === 'component' && !r.deleted) validateComponent(r);
+      if (['project', 'build'].includes(r.kind) && !r.deleted) validateBomRecord(r);
     }
     return api;
   } catch (e) {

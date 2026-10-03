@@ -188,6 +188,7 @@ export default function Editor({ initial, db, presets, onSave, onClose, onDelete
                 </Field>
                 <Field label="Category">
                   <select
+                    aria-label="Category"
                     value={draft.category}
                     onChange={(e) => patch({ category: e.target.value })}
                   >
@@ -195,6 +196,12 @@ export default function Editor({ initial, db, presets, onSave, onClose, onDelete
                       <option key={c}>{c}</option>
                     ))}
                   </select>
+                  {draft.attributes.find((a) => a.name === 'Supplier category') && (
+                    <span className="small muted">
+                      Supplier: {draft.attributes.find((a) => a.name === 'Supplier category').value}
+                      . Editable in Attributes.
+                    </span>
+                  )}
                 </Field>
                 <Field
                   label="Package"

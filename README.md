@@ -27,11 +27,13 @@ Use **Sync & export → Export encrypted .icit file** to choose your inventory f
 - Built-in presets for MCUs, general ICs, resistors, capacitors, TVS diodes, and transistors. Save your own presets from a component’s Attributes tab.
 - Editable explanations beside electrical attributes, including clamping and standoff voltage.
 - XLSX, XLS, and CSV imports with worksheet/header selection, column mapping, preview, row selection, and duplicate handling. Unmapped columns become searchable attributes. Sample: [`examples/lcsc-example.csv`](examples/lcsc-example.csv).
-- LCSC, Mouser, and DigiKey URL extraction into an **editable draft**, using public structured metadata and specification tables. Saved-HTML import is the fallback for supplier protection and browser CORS restrictions. Supplier inventory never becomes your owned quantity.
+- **Project BOMs:** import KiCad/Altium/other CSV, TSV, Excel exports or KiCad XML netlists, review ranked inventory matches, and deduct stock for a chosen number of builds. Missing parts, ambiguous identifiers, package differences, repeated designators, DNP lines, shortages, and approximate stock have explicit review steps. Reuse saved projects and view build receipts inside the same encrypted vault. See [`docs/BOM.md`](docs/BOM.md).
+- LCSC, Mouser, and DigiKey URL extraction into an **editable draft**, including suggested categories from metadata, specification tables, and breadcrumbs. The original supplier category path stays in an editable attribute. Saved-HTML import is the fallback for supplier protection and browser CORS restrictions. Supplier inventory never becomes your owned quantity.
+- **Fetch categories for selected rows** in the spreadsheet preview: LCSC part numbers resolve directly; Mouser/DigiKey require a mapped product URL. Part numbers are checked before applying fetched categories. Failures stay visible per row; categories can also be changed manually. UTF-8 CSV handles `€`, `µ`, and other symbols. [`examples/lcsc-order-layout.csv`](examples/lcsc-order-layout.csv) reproduces the supplied export's headers with fictional data.
 - Local images, datasheets, footprints, symbols, schematics, STEP/STL/other models, and arbitrary attachments; linked URLs as well as embedded file bytes.
 - Direct URL downloads into the vault. KiCad **Library:Symbol** and **Library:Footprint** references with exact-name downloads from official library mirrors. Resistor/capacitor presets offer suggestions; check dimensions and pinout. Model availability and matching names are not guaranteed.
 - CSV, Excel, and JSON exports for other tools, plus the complete encrypted `.icit` export for sharing and backup.
-- Revision-aware merge of two copies of the same inventory, including deletions and presets. Divergent changes require an explicit choice; quantities are never silently summed.
+- Revision-aware merge of two copies of the same inventory, including deletions, presets, BOM projects, and build receipts. Divergent changes require an explicit choice; quantities are never silently summed.
 - Desktop Git status, inventory-only commits, push, fast-forward pull, and fetch-an-incoming-copy. Uses the system Git client and existing credentials. See [`docs/SYNC.md`](docs/SYNC.md).
 - Manual and inactivity locking, credential changes, authenticated encryption, and encrypted browser recovery storage.
 
@@ -86,7 +88,9 @@ See [verification results](docs/VERIFICATION.md) and the [workbench screenshot](
 
 The shareable file is **SQLite wrapped in authenticated AES-256-GCM encryption**, not a SQLCipher database. SQLite is decrypted in memory only. Every attachment, preset, and record is inside that one encrypted file. See [`docs/FORMAT.md`](docs/FORMAT.md) and [`docs/SECURITY.md`](docs/SECURITY.md).
 
-Maximum vault size: **200 MB**; per attachment: **20 MB**; spreadsheet import: **20 MB / 20,000 rows**. This implementation exports and encrypts the full SQLite image when saving; large model libraries increase memory use and save time. Use URLs for very large assets. Removed attachment bytes remain in the vault to preserve compatibility with older copies; delete sensitive data by creating a fresh inventory instead of assuming removal securely erases history.
+Maximum vault size: **200 MB**; per attachment: **20 MB**; inventory spreadsheet import: **20 MB / 20,000 rows**; project BOM import: **20 MB / 2,000 lines**. This implementation exports and encrypts the full SQLite image when saving; large model libraries increase memory use and save time. Use URLs for very large assets. Removed attachment bytes remain in the vault to preserve compatibility with older copies; delete sensitive data by creating a fresh inventory instead of assuming removal securely erases history.
+
+Version 0.2 opens existing 0.1 inventories. Update all devices to 0.2 before sharing a vault with BOM projects or build history: 0.1 cannot read the new record types.
 
 Supplier extraction is best effort and does not bypass access controls, CAPTCHA, or logins. Supplier-specific APIs requiring credentials and EasyEDA-to-KiCad conversion are not implemented. Models and schematics can be attached, downloaded, and exported; the app does not render 3D geometry or edit schematics. KiCad downloads confirm a library file exists, not that it fits an electrical design.
 

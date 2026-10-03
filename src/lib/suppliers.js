@@ -1,4 +1,5 @@
 import { newComponent, safeUrl, ATTRIBUTE_HELP } from './model';
+import { inferCategory } from './categories';
 export function supplierFor(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -14,6 +15,54 @@ const clean = (s) =>
   String(s ?? '')
     .replace(/\s+/g, ' ')
     .trim();
+function categoryText(value) {
+  if (Array.isArray(value)) return value.map(categoryText).filter(Boolean).join(' > ');
+  if (value && typeof value === 'object') return categoryText(value.name || value.value || '');
+  const text = clean(value);
+  return /^https?:\/\//i.test(text) ? '' : text;
+}
+function supplierCategory(doc, product, nodes, properties, meta) {
+  const explicit =
+    categoryText(product.category) ||
+    properties.find(([name]) =>
+      /^(?:categor(?:y|ies)|product category|product classification)$/i.test(name),
+    )?.[1] ||
+    categoryText(meta('product:category')) ||
+    categoryText(
+      doc.querySelector('[itemprop="category"]')?.getAttribute('content') ||
+        doc.querySelector('[itemprop="category"]')?.textContent,
+    );
+  if (explicit) return { value: explicit.slice(0, 1000), source: 'supplier category' };
+  const useful = (name) =>
+    name &&
+    !/^(?:home|products?|electronic components?|all products|lcsc|mouser|digikey)$/i.test(name) &&
+    ![clean(product.name), clean(product.mpn), clean(product.sku)].includes(name);
+  const breadcrumb = nodes.find((n) =>
+    [n['@type']].flat().some((t) => /(?:^|\/)BreadcrumbList$/.test(t)),
+  );
+  const entries = Array.isArray(breadcrumb?.itemListElement) ? breadcrumb.itemListElement : [];
+  const structured = [...entries]
+    .sort((a, b) => Number(a.position || 0) - Number(b.position || 0))
+    .map((e) => categoryText(e.name || e.item?.name))
+    .filter(useful);
+  if (structured.length)
+    return { value: structured.join(' > ').slice(0, 1000), source: 'supplier breadcrumbs' };
+  for (const nav of doc.querySelectorAll(
+    '[aria-label*="breadcrumb" i], [itemtype$="/BreadcrumbList"], [class*="breadcrumb" i], [id*="breadcrumb" i]',
+  )) {
+    const labels = [...nav.querySelectorAll('a, [itemprop="name"]')]
+      .filter((el) => !el.parentElement?.closest('a'))
+      .map((el) => clean(el.textContent))
+      .filter(useful);
+    if (labels.length)
+      return {
+        value: [...new Set(labels)].join(' > ').slice(0, 1000),
+        source: 'supplier breadcrumbs',
+      };
+  }
+  const type = properties.find(([name]) => /^product (?:type|class)$/i.test(name))?.[1];
+  return type ? { value: type, source: 'supplier product type' } : null;
+}
 export function parseSupplierHTML(html, url) {
   const supplier = supplierFor(url);
   if (!supplier || !safeUrl(url))
@@ -80,12 +129,22 @@ export function parseSupplierHTML(html, url) {
       ]);
   for (const row of doc.querySelectorAll('tr')) {
     const cells = row.querySelectorAll('td,th');
-    if (cells.length === 2)
-      properties.push([clean(cells[0].textContent), clean(cells[1].textContent)]);
+    if (cells.length >= 2 && [...cells].slice(2).every((cell) => !clean(cell.textContent))) {
+      const name = clean(cells[0].textContent).replace(/:$/, '').trim();
+      const paths = /^(?:categor(?:y|ies)|product category|product classification)$/i.test(name)
+        ? [...cells[1].querySelectorAll('a')].map((a) => clean(a.textContent)).filter(Boolean)
+        : [];
+      properties.push([name, paths.length ? paths.join(' > ') : clean(cells[1].textContent)]);
+    }
   }
   for (const dt of doc.querySelectorAll('dt'))
     if (dt.nextElementSibling?.tagName === 'DD')
-      properties.push([clean(dt.textContent), clean(dt.nextElementSibling.textContent)]);
+      properties.push([
+        clean(dt.textContent).replace(/:$/, '').trim(),
+        clean(dt.nextElementSibling.textContent),
+      ]);
+  const category = supplierCategory(doc, product, nodes, properties, meta);
+  c.category = inferCategory(category?.value);
   for (const [name, value] of properties) {
     if (!name || !value || name.length > 100 || value.length > 500) continue;
     if (/^(manufacturer|mfr|brand)$/i.test(name)) c.manufacturer ||= value;
@@ -95,12 +154,19 @@ export function parseSupplierHTML(html, url) {
       c.supplierPart ||= value;
     else if (/^(package|package\s*\/\s*case|supplier device package|packaging)$/i.test(name))
       c.package ||= value;
+    else if (/^(?:categor(?:y|ies)|product category|product classification)$/i.test(name)) continue;
     else if (
       !/^(price|stock|quantity available|quantity|availability)$/i.test(name) &&
       !c.attributes.some((a) => a.name === name)
     )
       c.attributes.push({ name, value, help: ATTRIBUTE_HELP[name] || '' });
   }
+  if (category)
+    c.attributes.push({
+      name: 'Supplier category',
+      value: category.value,
+      help: `Original ${supplier} taxonomy, extracted from ${category.source}. The library category is a suggestion and can be changed independently.`,
+    });
   for (const a of doc.querySelectorAll('a[href]')) {
     const href = absolute(a.getAttribute('href')),
       label = clean(a.textContent);
@@ -145,6 +211,13 @@ export function parseSupplierHTML(html, url) {
     warnings: [
       'Review extracted fields against the datasheet before saving.',
       ...(!c.mpn ? ['The manufacturer part number was not found.'] : []),
+      ...(category
+        ? [
+            c.category === 'Other'
+              ? `Supplier category “${category.value}” has no matching library category; choose one or keep Other.`
+              : `Suggested category: ${c.category}, from ${supplier}. Review it before saving.`,
+          ]
+        : ['No supplier category was found. Choose a category; the draft starts in Other.']),
       'Supplier stock is never used as your owned quantity.',
     ],
   };
@@ -161,6 +234,34 @@ export async function fetchSupplier(url) {
       `The browser could not fetch this supplier (${e.message}). Use the desktop app, or save the product page as HTML and import it below.`,
     );
   }
+}
+export async function fetchCategoryFor(component, fetchProduct = fetchSupplier) {
+  const url =
+    component.supplier === 'LCSC' && /^C\d+$/i.test(component.supplierPart)
+      ? `https://www.lcsc.com/product-detail/${component.supplierPart.toUpperCase()}.html`
+      : component.links.find((link) => link.kind === 'Product' && supplierFor(link.url))?.url;
+  if (!url)
+    throw new Error(
+      'No supported supplier product URL. Set a category manually or import the product link.',
+    );
+  const { component: fetched } = await fetchProduct(url);
+  const key = (value) =>
+    String(value || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '');
+  const identifiers = ['mpn', 'supplierPart'].filter((field) => component[field] && fetched[field]);
+  if (
+    !identifiers.length ||
+    identifiers.some((field) => key(component[field]) !== key(fetched[field]))
+  )
+    throw new Error(
+      'The fetched part number could not be verified against this row. Category was left unchanged.',
+    );
+  const attribute = fetched.attributes.find((a) => a.name === 'Supplier category');
+  if (!attribute)
+    throw new Error('No category was found on the supplier page. Choose one manually.');
+  return { category: fetched.category, attribute };
 }
 export async function fetchAsset(url) {
   if (!safeUrl(url) || !url.startsWith('https:'))

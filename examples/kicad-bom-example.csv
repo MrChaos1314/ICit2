@@ -1,0 +1,4 @@
+Reference,Value,Footprint,Quantity,MPN,DNP
+"U1,U2",MCU,QFN-56,2,RP2040,
+U3,MCU,QFN-56,1,RP2040,
+U4,Timer,SOIC-8,1,NE555,DNP

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload, FileSpreadsheet, Link, Check, Download } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
 import {
@@ -8,9 +8,9 @@ import {
   duplicateOf,
   prepareImport,
 } from '../lib/importers';
-import { fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
+import { fetchCategoryFor, fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
 import { readFile, download } from '../lib/storage';
-import { validateComponent } from '../lib/model';
+import { CATEGORIES, validateComponent } from '../lib/model';
 
 export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
   const [tab, setTab] = useState('Spreadsheet'),
@@ -24,6 +24,66 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
   const [url, setUrl] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const [fetchProgress, setFetchProgress] = useState(''),
+    [fetchingCategories, setFetchingCategories] = useState(false);
+  const cancelFetch = useRef(false);
+  useEffect(
+    () => () => {
+      cancelFetch.current = true;
+    },
+    [],
+  );
+  const fetchCategories = async () => {
+    cancelFetch.current = false;
+    setBusy(true);
+    setFetchingCategories(true);
+    setError('');
+    const selected = rows.filter((r) => r.selected && !r.error);
+    let completed = 0,
+      found = 0;
+    for (const row of selected) {
+      if (cancelFetch.current) break;
+      setFetchProgress(
+        `Fetching category ${completed + 1} of ${selected.length}: ${row.component.name}`,
+      );
+      try {
+        const result = await fetchCategoryFor(row.component);
+        if (cancelFetch.current) break;
+        setRows((current) =>
+          current.map((r) =>
+            r.component.id === row.component.id
+              ? {
+                  ...r,
+                  categoryFetchNote: 'Category fetched — review before import.',
+                  component: {
+                    ...r.component,
+                    category: result.category,
+                    attributes: [
+                      ...r.component.attributes.filter((a) => a.name !== 'Supplier category'),
+                      result.attribute,
+                    ],
+                  },
+                }
+              : r,
+          ),
+        );
+        found++;
+      } catch (e) {
+        if (cancelFetch.current) break;
+        setRows((current) =>
+          current.map((r) =>
+            r.component.id === row.component.id ? { ...r, categoryFetchNote: e.message } : r,
+          ),
+        );
+      }
+      completed++;
+    }
+    setFetchProgress(
+      `${cancelFetch.current ? 'Stopped. ' : ''}${found} categories fetched from ${completed} checked rows. Review the categories below; other fields and owned quantities are unchanged.`,
+    );
+    setFetchingCategories(false);
+    setBusy(false);
+  };
   const duplicateCount = useMemo(
     () => rows?.filter((r) => duplicateOf(r.component, existing)).length || 0,
     [rows, existing],
@@ -51,6 +111,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
     setError('');
     setBusy(true);
     setRows(null);
+    setFetchProgress('');
     try {
       const file = e.target.files[0],
         bytes = await readFile(file, 20 * 1024 * 1024);
@@ -67,6 +128,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
   };
   const reread = (sheet, row) => {
     try {
+      setFetchProgress('');
       const wb = readWorkbook(source, sheet, row);
       setWorkbook(wb);
       setMapping(wb.mapping);
@@ -91,19 +153,39 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
     <Modal
       title="Bring your components in"
       subtitle="Review every import before it joins your library."
-      onClose={onClose}
+      onClose={busy ? () => {} : onClose}
       wide
     >
       <nav className="tabs">
         {['Spreadsheet', 'Supplier link'].map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+          <button
+            key={t}
+            disabled={busy}
+            className={tab === t ? 'active' : ''}
+            onClick={() => setTab(t)}
+          >
             {t === 'Spreadsheet' ? <FileSpreadsheet size={16} /> : <Link size={16} />} {t}
           </button>
         ))}
       </nav>
       <div className="modal-body">
+        {fetchingCategories && (
+          <div className="button-row">
+            <Busy>{fetchProgress}</Busy>
+            <button
+              className="button secondary"
+              onClick={() => {
+                cancelFetch.current = true;
+                setFetchProgress('Stopping after the current request…');
+              }}
+            >
+              Stop fetching
+            </button>
+          </div>
+        )}
+        {!fetchingCategories && <Notice>{fetchProgress}</Notice>}
         {tab === 'Spreadsheet' ? (
-          <>
+          <fieldset className="import-fields" disabled={busy}>
             <label className="dropzone">
               <Upload size={27} />
               <strong>{filename || 'Choose your LCSC Excel list'}</strong>
@@ -204,9 +286,22 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                     <Notice>
                       {rows.filter((r) => r.selected && !r.error).length} selected ·{' '}
                       {rows.filter((r) => r.error).length} invalid · {duplicateCount} matching
-                      existing parts. Edit names and owned quantities below; open a component after
-                      import to adjust all its fields.
+                      existing parts. Edit names, categories, and owned quantities below; open a
+                      component after import to adjust all its fields.
                     </Notice>
+                    <button
+                      className="button secondary top-space"
+                      disabled={!rows.some((r) => r.selected && !r.error)}
+                      onClick={fetchCategories}
+                    >
+                      <Link size={16} />
+                      Fetch categories for selected rows
+                    </button>
+                    <p className="small muted top-space">
+                      Reads supplier websites. LCSC part numbers work directly; Mouser and DigiKey
+                      need a mapped product URL. Browser restrictions or supplier protection may
+                      prevent fetching. You can always select categories manually.
+                    </p>
                     <div className="import-table-wrap">
                       <table className="import-table">
                         <thead>
@@ -231,6 +326,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                             </th>
                             <th>Component</th>
                             <th>Part number</th>
+                            <th>Category</th>
                             <th>Owned</th>
                             <th>Review</th>
                           </tr>
@@ -268,6 +364,34 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                               </td>
                               <td>{r.component.mpn || r.component.supplierPart || '—'}</td>
                               <td>
+                                <select
+                                  aria-label={`Row ${r.rowNumber} category`}
+                                  value={r.component.category}
+                                  onChange={(e) =>
+                                    updatePreview(
+                                      i,
+                                      (c) => ({ ...c, category: e.target.value }),
+                                      'category',
+                                    )
+                                  }
+                                >
+                                  {CATEGORIES.map((c) => (
+                                    <option key={c}>{c}</option>
+                                  ))}
+                                </select>
+                                {r.component.attributes.find(
+                                  (a) => a.name === 'Supplier category',
+                                ) && (
+                                  <small className="import-category-source">
+                                    {
+                                      r.component.attributes.find(
+                                        (a) => a.name === 'Supplier category',
+                                      ).value
+                                    }
+                                  </small>
+                                )}
+                              </td>
+                              <td>
                                 <input
                                   aria-label={`Row ${r.rowNumber} quantity`}
                                   type="number"
@@ -300,6 +424,11 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                                   {r.error ||
                                     (duplicateOf(r.component, existing) ? 'Duplicate' : 'Ready')}
                                 </span>
+                                {r.categoryFetchNote && (
+                                  <small className="import-category-source">
+                                    {r.categoryFetchNote}
+                                  </small>
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -315,7 +444,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                 )}
               </>
             )}
-          </>
+          </fieldset>
         ) : (
           <>
             <div className="supplier-logos">
@@ -383,7 +512,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
       </div>
       <footer className="modal-footer">
         <span className="spacer" />
-        <button className="button secondary" onClick={onClose}>
+        <button className="button secondary" disabled={busy} onClick={onClose}>
           Cancel
         </button>
         {tab === 'Spreadsheet' && (

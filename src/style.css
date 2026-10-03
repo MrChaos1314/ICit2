@@ -18,6 +18,258 @@
   --lime: #c1ed7d;
   --surface: #fff;
 }
+.import-fields {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.import-table select {
+  min-width: 150px;
+}
+.import-category-source {
+  display: block;
+  margin-top: 7px;
+  max-width: 230px;
+  font-size: 0.75rem;
+  color: #64746a;
+  overflow-wrap: anywhere;
+}
+.modal.wide.bom-modal {
+  width: min(1120px, 96vw);
+}
+.bom-body {
+  overflow-wrap: anywhere;
+}
+.bom-project-header {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.bom-line-list {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.bom-line {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  background: #fff;
+}
+.bom-line.has-errors {
+  border-left: 4px solid #ce8766;
+}
+.bom-line.excluded {
+  background: #f4f6f3;
+  color: #64746a;
+}
+.bom-line-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.bom-line-heading .check-label {
+  flex: 1;
+  flex-wrap: wrap;
+}
+.bom-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 10px 0 15px;
+  color: #5b6a61;
+}
+.bom-row-fields {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 15px;
+  align-items: center;
+}
+.bom-needed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: #64746a;
+}
+.bom-needed strong {
+  font-size: 1.3rem;
+  color: var(--green);
+}
+.bom-match-fields {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 15px;
+  margin: 14px 0;
+}
+.bom-modal .field {
+  min-width: 0;
+}
+.bom-modal input,
+.bom-modal select {
+  min-width: 0;
+  width: 100%;
+}
+.bom-modal input[type='checkbox'] {
+  width: 16px;
+  flex-shrink: 0;
+}
+.bom-issues {
+  padding: 0;
+  margin: 12px 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+  font-size: 0.83rem;
+}
+.bom-issues li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.bom-issues svg {
+  flex-shrink: 0;
+}
+.bom-issues.warnings {
+  color: #8a5f1f;
+}
+.bom-issues.errors,
+.bom-issue.error-text {
+  color: #a04839;
+}
+.bom-best {
+  margin-top: 10px;
+  color: #4e6c56;
+}
+.bom-approx {
+  border: 1px solid #d5e1ca;
+  border-radius: 12px;
+  background: #f6f9f1;
+  padding: 20px;
+  margin: 20px 0;
+}
+.bom-approx h3 {
+  margin-bottom: 8px;
+}
+.bom-approx-part {
+  padding: 18px 0 6px;
+}
+.bom-approx-part + .bom-approx-part {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.bom-review-summary {
+  padding: 16px 0 4px;
+  font-weight: 600;
+}
+.bom-summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 18px 0;
+  font-size: 0.9rem;
+}
+.bom-summary-table th {
+  text-align: left;
+  padding: 14px;
+  color: #69786c;
+  font-size: 0.8rem;
+  background: #f4f6f3;
+}
+.bom-summary-table td {
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.bom-summary-table td small {
+  display: block;
+  margin-top: 5px;
+  color: #69786c;
+}
+.bom-summary-table th:not(:first-child),
+.bom-summary-table td:not(:first-child) {
+  white-space: nowrap;
+}
+.bom-warnings {
+  margin: 18px 0;
+  color: #8a5f1f;
+  font-size: 0.87rem;
+}
+.bom-warnings li {
+  margin-top: 7px;
+}
+.bom-receipt {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #eff7e7;
+  border-radius: 12px;
+  padding: 20px;
+}
+.bom-receipt > svg {
+  flex-shrink: 0;
+}
+.bom-receipt small {
+  font-size: 0.75rem;
+  color: #64746a;
+}
+.bom-saved {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  margin-top: 16px;
+}
+.bom-saved h3 {
+  margin-bottom: 5px;
+}
+.bom-saved p,
+.bom-saved small {
+  font-size: 0.85rem;
+  color: #64746a;
+}
+.bom-saved .button {
+  flex-shrink: 0;
+}
+.bom-modal .modal-footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  .modal.wide.bom-modal {
+    width: 100%;
+  }
+  .bom-project-header,
+  .bom-match-fields {
+    grid-template-columns: 1fr;
+  }
+  .bom-row-fields {
+    grid-template-columns: 1.5fr 1fr;
+  }
+  .bom-needed {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .bom-line {
+    padding: 13px;
+  }
+  .bom-saved {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bom-summary-table th,
+  .bom-summary-table td {
+    padding: 10px 8px;
+    font-size: 0.8rem;
+  }
+}
 * {
   box-sizing: border-box;
 }

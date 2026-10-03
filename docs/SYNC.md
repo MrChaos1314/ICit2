@@ -71,3 +71,5 @@ git push
 Do not blindly choose “ours” or “theirs” for the encrypted file: doing so can discard component edits. If the merge cannot be completed, use your Git client to abort it and retain both exported copies. The app intentionally does not make a repository-wide merge commit on your behalf. Remove temporary copies when you no longer need them; they are still encrypted but may hold an older password/history.
 
 For shared cloud folders, external-change detection stops overwrites, but it cannot provide a distributed transaction. Work on one device at a time, or use separate copies and explicit merge.
+
+BOM projects and build receipts also travel with the encrypted inventory and merge as records. Receipts are history, not commands: merging one does not deduct stock again. When independent builds on two devices consume the same component, resolve its stock conflict and reconcile the actual remaining quantity using both receipts. Update every device to ICit2 0.2 or newer before sharing projects/builds.

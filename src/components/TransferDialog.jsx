@@ -188,8 +188,8 @@ export default function TransferDialog({
             </div>
             <p className="muted small">
               CSV and Excel include component fields and stock levels. JSON includes full component
-              records and presets. These exports omit embedded file contents and do not replace the
-              .icit backup.
+              records, presets, BOM projects, and build receipts. These exports omit embedded file
+              contents and do not replace the .icit backup.
             </p>
             <label className="check-label">
               <input
@@ -215,6 +215,8 @@ export default function TransferDialog({
                                 exportedAt: new Date().toISOString(),
                                 components: vault.db.records('component'),
                                 presets: vault.db.records('preset'),
+                                projects: vault.db.records('project'),
+                                builds: vault.db.records('build'),
                                 attachments: vault.db
                                   .attachments()
                                   .map(({ data, ...a }) => ({ ...a, size: data.length })),
@@ -313,7 +315,11 @@ export default function TransferDialog({
                                 ? 'Deleted'
                                 : record.kind === 'component'
                                   ? `${stockLabel(record)} · ${record.location || 'No location'}`
-                                  : 'Preset'}
+                                  : record.kind === 'project'
+                                    ? 'BOM project'
+                                    : record.kind === 'build'
+                                      ? 'Build receipt'
+                                      : 'Preset'}
                             </span>
                             <small>{new Date(record.updatedAt).toLocaleString()}</small>
                           </span>

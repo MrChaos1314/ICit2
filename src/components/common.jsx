@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { X, LoaderCircle, Info, ExternalLink, Cpu } from 'lucide-react';
 import { safeUrl } from '../lib/model';
 
-export function Modal({ title, subtitle, children, onClose, wide = false }) {
+export function Modal({ title, subtitle, children, onClose, wide = false, className = '' }) {
   const ref = useRef();
   useEffect(() => {
     const previous = document.activeElement;
@@ -35,7 +35,7 @@ export function Modal({ title, subtitle, children, onClose, wide = false }) {
     <div className="modal-backdrop">
       <section
         ref={ref}
-        className={`modal ${wide ? 'wide' : ''}`}
+        className={`modal ${wide ? 'wide' : ''} ${className}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

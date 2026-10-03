@@ -26,11 +26,14 @@ import {
   Image as ImageIcon,
   Minus,
   ExternalLink,
+  ClipboardList,
 } from 'lucide-react';
 import Gate from './components/Gate';
 import Editor from './components/Editor';
 import ImportDialog from './components/ImportDialog';
 import TransferDialog from './components/TransferDialog';
+import BomDialog from './components/BomDialog';
+import { applyBomBuild } from './lib/bom';
 import { Brand, Modal, Notice, External } from './components/common';
 import { CATEGORIES, BUILTIN_PRESETS, newComponent, isLow, stockLabel } from './lib/model';
 import { seal } from './lib/crypto';
@@ -344,6 +347,15 @@ export default function App() {
         </nav>
         <div className="sidebar-label">LIBRARY TOOLS</div>
         <nav className="main-nav">
+          <button
+            onClick={() => {
+              setMobileNav(false);
+              setModal('bom');
+            }}
+          >
+            <ClipboardList size={18} />
+            Project BOMs
+          </button>
           <button onClick={() => setModal('presets')}>
             <BookmarkPlus size={18} />
             Presets
@@ -817,6 +829,27 @@ export default function App() {
             closeModal();
             await changed();
             setNotice(`${records.length} component records imported.`);
+          }}
+        />
+      )}
+      {modal === 'bom' && (
+        <BomDialog
+          db={vault.db}
+          components={components}
+          onClose={closeModal}
+          onSaveProject={async (project) => {
+            const saved = vault.db.put(project);
+            await changed();
+            return saved;
+          }}
+          onApply={async (project, plan, buildId) => {
+            const result = applyBomBuild(vault.db, project, plan, buildId);
+            try {
+              await changed();
+            } catch (e) {
+              result.saveError = e.message;
+            }
+            return result;
           }}
         />
       )}

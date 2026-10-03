@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { newComponent, CATEGORIES, LEVELS, safeUrl } from './model';
+import { inferCategory } from './categories';
 
 export const IMPORT_FIELDS = {
   name: 'Name',
@@ -73,8 +74,13 @@ export function guessMapping(headers) {
     ]),
   );
 }
-export function readWorkbook(bytes, sheetName, headerRow) {
-  const workbook = XLSX.read(bytes, { type: 'array', cellFormula: false, cellHTML: false });
+export function readWorkbook(bytes, sheetName, headerRow, detectMapping = guessMapping) {
+  const workbook = XLSX.read(bytes, {
+    type: 'array',
+    codepage: 65001,
+    cellFormula: false,
+    cellHTML: false,
+  });
   const sheet = sheetName || workbook.SheetNames[0];
   if (!workbook.Sheets[sheet]) throw new Error('The selected worksheet does not exist.');
   const grid = XLSX.utils.sheet_to_json(workbook.Sheets[sheet], {
@@ -89,7 +95,7 @@ export function readWorkbook(bytes, sheetName, headerRow) {
     row = 0;
     let best = 0;
     grid.slice(0, 30).forEach((cells, i) => {
-      const score = Object.values(guessMapping(cells)).filter(Boolean).length;
+      const score = Object.values(detectMapping(cells)).filter(Boolean).length;
       if (score > best) {
         best = score;
         row = i;
@@ -116,7 +122,7 @@ export function readWorkbook(bytes, sheetName, headerRow) {
     headers,
     rows,
     headerRow: row,
-    mapping: guessMapping(headers),
+    mapping: detectMapping(headers),
   };
 }
 export function mapImportRows(rows, mapping, supplier = 'LCSC') {
@@ -129,7 +135,15 @@ export function mapImportRows(rows, mapping, supplier = 'LCSC') {
         if (get(k)) c[k] = get(k);
       });
     c.name ||= c.mpn || c.supplierPart;
-    c.category = CATEGORIES.includes(c.category) ? c.category : 'Other';
+    if (!get('category')) c.category = 'Other';
+    if (!CATEGORIES.includes(c.category)) {
+      c.attributes.push({
+        name: 'Supplier category',
+        value: c.category,
+        help: 'Original category from the spreadsheet. The library category is a suggestion.',
+      });
+      c.category = inferCategory(c.category);
+    }
     c.supplier = supplier;
     let error = '';
     const quantity = get('count');
@@ -164,13 +178,15 @@ export function mapImportRows(rows, mapping, supplier = 'LCSC') {
       c.links.push({
         id: crypto.randomUUID(),
         kind: 'Product',
-        label: 'LCSC search',
-        url: `https://www.lcsc.com/search?q=${encodeURIComponent(c.supplierPart)}`,
+        label: 'LCSC product',
+        url: `https://www.lcsc.com/product-detail/${encodeURIComponent(c.supplierPart.toUpperCase())}.html`,
       });
     const mapped = new Set(Object.values(mapping));
-    c.attributes = Object.entries(row.values)
-      .filter(([k, v]) => !mapped.has(k) && v)
-      .map(([name, value]) => ({ name, value, help: '' }));
+    c.attributes.push(
+      ...Object.entries(row.values)
+        .filter(([k, v]) => !mapped.has(k) && v)
+        .map(([name, value]) => ({ name, value, help: '' })),
+    );
     return { ...row, component: c, error, selected: !error };
   });
 }
