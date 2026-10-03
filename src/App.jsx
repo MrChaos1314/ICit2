@@ -506,11 +506,11 @@ export default function App() {
             </strong>
           </div>
           <div className="topbar-actions">
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <span className="local-pill">
               <HardDrive size={14} />
-              Local workspace
+              Local storage
             </span>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <button
               className="icon-button"
               aria-label="Save encrypted inventory"
