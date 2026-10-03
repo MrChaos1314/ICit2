@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const files = (await readdir('dist', { recursive: true })).filter(
-  (f) => /\.(html|js|css|wasm|svg|png|webmanifest)$/.test(f) && f !== 'sw.js',
+  (f) => /\.(html|js|mjs|css|wasm|svg|png|webmanifest|txt)$/.test(f) && f !== 'sw.js',
 );
 const hash = createHash('sha256');
 for (const f of files) hash.update(await readFile(`dist/${f}`));

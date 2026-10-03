@@ -1,6 +1,6 @@
 {
   "name": "icit2",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Your components. One encrypted file. An offline electronics inventory.",
   "type": "module",
@@ -20,9 +20,12 @@
   "dependencies": {
     "fuse.js": "^7.1.0",
     "lucide-react": "^0.468.0",
+    "occt-import-js": "0.0.23",
+    "pdfjs-dist": "6.3.289",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "sql.js": "^1.14.1",
+    "three": "0.186.1",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
@@ -38,6 +41,6 @@
     "wait-on": "^8.0.3"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.13.0"
   }
 }

@@ -58,6 +58,7 @@ import { applyInventoryImport } from './lib/import-history';
 import { applyDuplicateMerge } from './lib/duplicates';
 import CountDialog from './components/CountDialog';
 import DuplicateDialog from './components/DuplicateDialog';
+import MediaGallery from './components/MediaGallery';
 
 function Thumbnail({ component, db }) {
   const [src, setSrc] = useState('');
@@ -93,7 +94,8 @@ export default function App() {
     [version, setVersion] = useState(0),
     [modal, setModal] = useState(null),
     [editing, setEditing] = useState(null),
-    [editingFiles, setEditingFiles] = useState([]);
+    [editingFiles, setEditingFiles] = useState([]),
+    [mediaId, setMediaId] = useState(null);
   const [query, setQuery] = useState(''),
     [category, setCategory] = useState('All components'),
     [scope, setScope] = useState('inventory'),
@@ -329,6 +331,11 @@ export default function App() {
     setEditing(c);
     setModal('editor');
     setNotice('');
+  };
+  const viewMedia = (component, id) => {
+    setEditing(component);
+    setMediaId(id);
+    setModal('media');
   };
   const adjust = async (c, delta) => {
     try {
@@ -663,13 +670,21 @@ export default function App() {
                       {a.component.name}
                     </button>
                     {a.data ? (
-                      <button
-                        className="button secondary small-button"
-                        onClick={() => download(a.data, a.name, a.mime)}
-                      >
-                        <Download size={14} />
-                        Download
-                      </button>
+                      <div className="button-row">
+                        <button
+                          className="button secondary small-button"
+                          onClick={() => viewMedia(a.component, a.id)}
+                        >
+                          Preview
+                        </button>
+                        <button
+                          className="button secondary small-button"
+                          onClick={() => download(a.data, a.name, a.mime)}
+                        >
+                          <Download size={14} />
+                          Download
+                        </button>
+                      </div>
                     ) : (
                       <External url={a.url}>Open resource</External>
                     )}
@@ -706,23 +721,31 @@ export default function App() {
                       {filtered.slice(0, limit).map((c) => (
                         <tr key={c.id}>
                           <td>
-                            <button className="component-title" onClick={() => edit(c)}>
-                              <Thumbnail component={c} db={vault.db} />
-                              <span>
-                                <strong>{c.name}</strong>
-                                <small>
-                                  {c.manufacturer ||
-                                    c.description ||
-                                    c.mpn ||
-                                    'Add component details'}
-                                </small>
-                                {c.supplierPart && (
-                                  <em>
-                                    {c.supplier} {c.supplierPart}
-                                  </em>
-                                )}
-                              </span>
-                            </button>
+                            <div className="component-title">
+                              <button
+                                className="thumbnail-trigger"
+                                aria-label={`View media for ${c.name}`}
+                                onClick={() => viewMedia(c)}
+                              >
+                                <Thumbnail component={c} db={vault.db} />
+                              </button>
+                              <button className="component-name" onClick={() => edit(c)}>
+                                <span>
+                                  <strong>{c.name}</strong>
+                                  <small>
+                                    {c.manufacturer ||
+                                      c.description ||
+                                      c.mpn ||
+                                      'Add component details'}
+                                  </small>
+                                  {c.supplierPart && (
+                                    <em>
+                                      {c.supplier} {c.supplierPart}
+                                    </em>
+                                  )}
+                                </span>
+                              </button>
+                            </div>
                             {cachedSupplier(c, supplierRefresh.preferences.provider) && (
                               <SupplierData
                                 data={cachedSupplier(c, supplierRefresh.preferences.provider)}
@@ -868,6 +891,33 @@ export default function App() {
           </footer>
         </main>
       </div>
+      {modal === 'media' && (
+        <Modal
+          title={`Media · ${editing.name}`}
+          subtitle="Images, footprints, schematics and 3D models."
+          onClose={closeModal}
+          wide
+          className="media-modal"
+        >
+          <div className="modal-body">
+            <MediaGallery
+              files={(components.find((c) => c.id === editing.id) || editing).attachmentIds
+                .map((id) => vault.db.attachment(id))
+                .filter(Boolean)}
+              initialId={mediaId}
+              preferredSymbol={editing.kicad?.symbol}
+            />
+          </div>
+          <footer className="modal-footer">
+            <button className="button secondary" onClick={() => edit(editing)}>
+              Edit component & files
+            </button>
+            <button className="button primary" onClick={closeModal}>
+              Done
+            </button>
+          </footer>
+        </Modal>
+      )}
       {modal === 'editor' && (
         <Editor
           initial={editing}

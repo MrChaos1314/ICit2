@@ -9,7 +9,7 @@ if [[ -x release/ICit2-linux-x64/ICit2 ]]; then
   exec release/ICit2-linux-x64/ICit2 "$@"
 fi
 if [[ ! -x node_modules/electron/dist/electron ]]; then
-  echo 'Install Node.js 22.12+ and run npm ci, then npm run build first.' >&2
+  echo 'Install Node.js 22.13+ and run npm ci, then npm run build first.' >&2
   exit 1
 fi
 if [[ ! -f dist/index.html ]]; then npm run build; fi

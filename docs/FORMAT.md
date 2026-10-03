@@ -46,3 +46,5 @@ Each record has a UUID, a unique revision UUID, an `ancestors` array, and creati
 Ancestry and unused attachments are deliberately retained in version 1. Concurrent additions with different record IDs are not automatically coalesced, even when part numbers match. Spreadsheet duplicate handling is separate from revision merging.
 
 Readable JSON export is an interchange report, not an encrypted backup and not currently an import format. Use `.icit` for lossless transfer of the database, attachments, identity, and history. CSV/XLSX flatten the core component fields for external tools.
+
+ICit2 0.7 adds read-only media previews without changing the encrypted envelope, tables, or attachment representation. Viewer selection, zoom, camera, parsed geometry, and worker state are transient and are not written into the inventory. Previewing does not modify component revisions or owned stock.

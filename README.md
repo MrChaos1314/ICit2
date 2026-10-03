@@ -39,15 +39,28 @@ Use **Sync & export → Export encrypted .icit file** to choose your inventory f
 - **Optional refresh on opening an inventory**, default **off**, configured in Supplier updates. This is a device setting and runs once after unlocking when enabled. There is no timer, automatic retry, or refresh triggered by editing parts or choosing a provider.
 - Local images, datasheets, footprints, symbols, schematics, STEP/STL/other models, and arbitrary attachments; linked URLs as well as embedded file bytes.
 - **Supplier images:** product-link/saved-HTML imports and supplier refresh download the primary product picture into the encrypted inventory. Thumbnails and Files & CAD previews work offline; your own photos remain preferred. Identical pictures share stored bytes, and failed downloads preserve the previous picture with an acknowledgeable warning. Existing components get images with **Supplier updates → Refresh all**. Startup fetching remains off by default.
+- **Media viewer:** click a component thumbnail or use **Files & CAD**. Previous/next arrows, ←/→ keys, and a file selector switch between local images, SVG/PDF exports, KiCad footprints/symbols/schematics, and rotatable STEP/STL/OBJ models. Preview new attachments before saving.
 - Direct URL downloads into the vault. KiCad **Library:Symbol** and **Library:Footprint** references with exact-name downloads from official library mirrors. Resistor/capacitor presets offer suggestions; check dimensions and pinout. Model availability and matching names are not guaranteed.
 - CSV, Excel, and JSON exports for other tools, plus the complete encrypted `.icit` export for sharing and backup.
 - Revision-aware merge of two copies of the same inventory, including deletions, presets, BOM projects, and build receipts. Divergent changes require an explicit choice; quantities are never silently summed.
 - Desktop Git status, inventory-only commits, push, fast-forward pull, and fetch-an-incoming-copy. Uses the system Git client and existing credentials. See [`docs/SYNC.md`](docs/SYNC.md).
 - Manual and inactivity locking, credential changes, authenticated encryption, and encrypted browser recovery storage.
 
+## Media previews
+
+The viewer uses embedded attachments, so previews travel with the encrypted inventory and work offline. Attach a file or explicitly download its URL into the vault to make it available; opening the viewer does not fetch remote resources. Use the eye button beside an attachment to jump to it. Arrows wrap around the file list; selecting files, zooming, and rotating do not change inventory data.
+
+- **Images:** PNG, JPEG, WebP, GIF, AVIF, BMP, and SVG, with fit/zoom controls. SVG files render as images.
+- **KiCad 6+ geometry:** `.kicad_mod` footprints, `.kicad_sym` symbol libraries with symbol/unit selection, and `.kicad_sch` sheets with embedded symbols. Includes common outlines, pads, drill holes, pins, wires, labels, and junctions. This is a quick geometry preview: lettering, pin decorations, rounded/custom pads and slotted holes may differ from KiCad. Omitted supported-file objects and missing symbol definitions are reported. Hierarchical child sheets are not loaded. Use an SVG/PDF export for a complete rendered drawing and verify the original before fabrication.
+- **PDF:** local canvas rendering and previous/next page controls. Password-protected PDFs can be downloaded for an external reader.
+- **3D:** STEP/STP, STL, OBJ, IGES/IGS, and BREP surfaces. Drag to orbit, scroll/pinch to zoom, and right-drag to pan; Reset 3D view fits the model. OBJ material/texture dependencies are not fetched. WebGL is required for 3D display.
+- **Other formats:** original downloads remain available. Export Altium/legacy schematics to SVG or PDF, and unsupported 3D formats to STEP/STL/OBJ for previews.
+
+Limits: 20 MB per attachment, 8 MB for the KiCad parser, 20,000 drawing objects, and 2 million converted 3D vertices. CAD conversion runs in a disposable worker with a 45-second timeout; switching files or closing/locking terminates it. PDF/3D code loads when used, and its bundled assets are included in the offline cache. No preview service receives file contents. Dependency notices are in [`public/licenses/README.txt`](public/licenses/README.txt); rendering uses [Three.js](https://threejs.org/), [occt-import-js](https://github.com/kovacsv/occt-import-js), and [PDF.js](https://mozilla.github.io/pdf.js/). The KiCad parser follows the [published S-expression format](https://dev-docs.kicad.org/en/file-formats/sexpr-intro/).
+
 ## Build and develop
 
-Requires **Node.js 22.12+** and npm. Git is optional for inventory sync.
+Requires **Node.js 22.13+** and npm. Git is optional for inventory sync.
 
 ```sh
 npm ci

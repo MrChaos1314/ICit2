@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -10,6 +10,7 @@ import {
   Check,
   Link as LinkIcon,
   RefreshCw,
+  Eye,
 } from 'lucide-react';
 import { Modal, Field, Notice, Busy, External } from './common';
 import {
@@ -31,6 +32,8 @@ import { supplierCategoryOrigin, preserveRefreshedCategory } from '../lib/catego
 import CountControls from './CountControls';
 import { preserveRefreshedImages } from '../lib/supplier-images';
 import ImagePreview from './ImagePreview';
+import MediaGallery from './MediaGallery';
+import { attachmentKind as detectAttachmentKind } from '../lib/preview/files';
 
 export default function Editor({
   initial,
@@ -46,6 +49,8 @@ export default function Editor({
   today,
 }) {
   const [localDraft, setDraft] = useState(() => structuredClone(initial));
+  const galleryRef = useRef();
+  const [previewId, setPreviewId] = useState(null);
   const [tab, setTab] = useState('Details'),
     [pending, setPending] = useState(initialFiles),
     [removedImages, setRemovedImages] = useState([]),
@@ -98,7 +103,7 @@ export default function Editor({
           id: crypto.randomUUID(),
           name: file.name,
           mime: file.type || 'application/octet-stream',
-          kind: file.type.startsWith('image/') ? 'Image' : attachmentKind,
+          kind: detectAttachmentKind(file.name, file.type, attachmentKind),
           data: await readFile(file, 20 * 1024 * 1024),
         });
       setPending((p) => [...p, ...entries]);
@@ -642,6 +647,14 @@ export default function Editor({
           )}
           {tab === 'Files & CAD' && (
             <>
+              <div ref={galleryRef} className="editor-media">
+                <MediaGallery
+                  files={[...existingAttachments, ...pending]}
+                  activeId={previewId}
+                  onSelect={setPreviewId}
+                  preferredSymbol={draft.kicad?.symbol}
+                />
+              </div>
               <div className="section-title">
                 <div>
                   <h3>Files that travel with the part</h3>
@@ -677,6 +690,17 @@ export default function Editor({
                         {pending.some((p) => p.id === a.id) ? ' · Pending save' : ' · Embedded'}
                       </small>
                     </div>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Preview ${a.name}`}
+                      onClick={() => {
+                        setPreviewId(a.id);
+                        galleryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    >
+                      <Eye size={17} />
+                    </button>
                     <button
                       type="button"
                       className="icon-button"

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { footprint, schematic, pdf } from '../tests/fixtures/media.js';
 const dir = await mkdtemp(path.join(tmpdir(), 'icit2-desktop-test-'));
 const file = path.join(dir, 'test.icit'),
   copy = path.join(dir, 'copy.icit');
@@ -15,6 +16,9 @@ try {
       ...(process.env.ICIT2_DESKTOP_BINARY ? [] : ['.']),
       `--user-data-dir=${path.join(dir, 'profile')}`,
       ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+      ...(process.env.ICIT2_SOFTWARE_GL === '1'
+        ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+        : []),
     ],
     timeout: 30000,
   });
@@ -259,8 +263,46 @@ try {
   );
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 2);
   assert.deepEqual(errors, []);
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  const step = await readFile(
+    'node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp',
+  );
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'pads.kicad_mod', mimeType: 'text/plain', buffer: Buffer.from(footprint) },
+    { name: 'main.kicad_sch', mimeType: 'text/plain', buffer: Buffer.from(schematic) },
+    { name: 'circuit.pdf', mimeType: 'application/pdf', buffer: pdf() },
+    { name: 'body.step', mimeType: 'application/octet-stream', buffer: step },
+  ]);
+  await page.getByRole('button', { name: 'Preview pads.kicad_mod', exact: true }).click();
+  await page.getByRole('img', { name: 'KiCad preview of pads.kicad_mod', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await page.getByRole('button', { name: 'View media for RP2040', exact: true }).click();
+  for (const [label, accessible] of [
+    ['Schematic · main.kicad_sch', 'KiCad preview of main.kicad_sch'],
+    ['Datasheet · circuit.pdf', 'PDF preview of circuit.pdf, page 1'],
+    ['3D model · body.step', '3D preview of body.step'],
+  ]) {
+    await page.getByLabel('Preview file', { exact: true }).selectOption({ label });
+    if (label.startsWith('3D')) {
+      await page
+        .locator('.model-stage canvas, .media-gallery [role=alert]')
+        .waitFor({ timeout: 30000 });
+      assert.equal(
+        await page.locator('.media-gallery [role=alert]').count(),
+        0,
+        await page.locator('.media-gallery [role=alert]').allTextContents(),
+      );
+    }
+    await page.getByRole('img', { name: accessible, exact: true }).waitFor({ timeout: 30000 });
+  }
+  await page.getByRole('button', { name: 'Reset 3D view', exact: true }).click();
+  await page.getByRole('button', { name: 'Previous media', exact: true }).press('ArrowRight');
+  await page.getByRole('img', { name: /^Preview of Product image / }).waitFor();
+  assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen, media navigation, KiCad/PDF/STEP previews.',
   );
 } finally {
   await app?.close();
