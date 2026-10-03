@@ -1,0 +1,34 @@
+# Encrypted file and database format
+
+ICit2 format version 1 is one binary file, conventionally named `inventory.icit`.
+
+| Offset | Length   | Contents                                               |
+| ------ | -------- | ------------------------------------------------------ |
+| 0      | 8        | ASCII `ICIT2DB1`                                       |
+| 8      | 16       | Cryptographically random PBKDF2 salt                   |
+| 24     | 12       | Fresh AES-GCM nonce for this save                      |
+| 36     | 4        | PBKDF2 iteration count, unsigned big-endian: 600000    |
+| 40     | variable | Encrypted SQLite bytes followed by the 16-byte GCM tag |
+
+The full 40-byte header is authenticated as GCM additional data. A new nonce is generated on every encryption. The salt persists for a session; changing credentials generates a new salt. Only version 1 and its fixed KDF parameters are accepted, preventing an imported file from selecting an unbounded KDF workload.
+
+The KDF input is UTF-8 `JSON.stringify([username.trim().normalize('NFC'), password])`. Username is case-sensitive; surrounding whitespace is removed, Unicode is normalized, and password bytes are otherwise unchanged. Derivation uses PBKDF2-HMAC-SHA-256, 600,000 iterations, and a 256-bit nonextractable AES-GCM CryptoKey through Web Crypto. No username or password verifier is saved in cleartext. The username should not be treated as extra entropy; choose a strong password.
+
+The decrypted SQLite database contains:
+
+```sql
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL);
+CREATE TABLE attachments (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL,
+  kind TEXT NOT NULL, data BLOB NOT NULL
+);
+```
+
+`meta` stores schema version `1` and the inventory UUID. `records.kind` is `component` or `preset`; data is JSON. File bytes are in SQLite BLOBs, not outside paths. Component records reference immutable attachment IDs. `PRAGMA quick_check` runs when opening a file, followed by record validation. The app rejects unsupported schema versions instead of silently migrating them.
+
+Each record has a UUID, a unique revision UUID, an `ancestors` array, and creation/update timestamps. Updates include the previous revision and its ancestors. Timestamps are display metadata, not merge ordering. Deletion writes a tombstone with the same ID and new ancestry. Records with identical revisions are unchanged; ancestor relationships permit automatic updates; unrelated branches create a conflict. Resolving a conflict records both histories as ancestors so the same conflict does not recur on the next merge. Merge requires the same inventory UUID.
+
+Ancestry and unused attachments are deliberately retained in version 1. Concurrent additions with different record IDs are not automatically coalesced, even when part numbers match. Spreadsheet duplicate handling is separate from revision merging.
+
+Readable JSON export is an interchange report, not an encrypted backup and not currently an import format. Use `.icit` for lossless transfer of the database, attachments, identity, and history. CSV/XLSX flatten the core component fields for external tools.

@@ -1,0 +1,422 @@
+import { useMemo, useState } from 'react';
+import { Upload, FileSpreadsheet, Link, Check, Download } from 'lucide-react';
+import { Modal, Field, Notice, Busy } from './common';
+import {
+  IMPORT_FIELDS,
+  readWorkbook,
+  mapImportRows,
+  duplicateOf,
+  prepareImport,
+} from '../lib/importers';
+import { fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
+import { readFile, download } from '../lib/storage';
+import { validateComponent } from '../lib/model';
+
+export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
+  const [tab, setTab] = useState('Spreadsheet'),
+    [workbook, setWorkbook] = useState(null),
+    [source, setSource] = useState(null),
+    [filename, setFilename] = useState('');
+  const [mapping, setMapping] = useState({}),
+    [supplier, setSupplier] = useState('LCSC'),
+    [rows, setRows] = useState(null),
+    [duplicates, setDuplicates] = useState('skip');
+  const [url, setUrl] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const duplicateCount = useMemo(
+    () => rows?.filter((r) => duplicateOf(r.component, existing)).length || 0,
+    [rows, existing],
+  );
+  const updatePreview = (index, update, field) =>
+    setRows((current) =>
+      current.map((row, i) => {
+        if (i !== index) return row;
+        const component = update(row.component);
+        let error =
+          /Invalid (?:.*URL|stock level)/.test(row.error) ||
+          (field !== 'count' && row.error.startsWith('Invalid quantity'))
+            ? row.error
+            : '';
+        try {
+          validateComponent(component);
+        } catch (e) {
+          error ||= e.message;
+        }
+        return { ...row, component, error, selected: error ? false : row.selected || !!row.error };
+      }),
+    );
+  const load = async (e) => {
+    if (!e.target.files[0]) return;
+    setError('');
+    setBusy(true);
+    setRows(null);
+    try {
+      const file = e.target.files[0],
+        bytes = await readFile(file, 20 * 1024 * 1024);
+      const wb = readWorkbook(bytes);
+      setSource(bytes);
+      setFilename(file.name);
+      setWorkbook(wb);
+      setMapping(wb.mapping);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reread = (sheet, row) => {
+    try {
+      const wb = readWorkbook(source, sheet, row);
+      setWorkbook(wb);
+      setMapping(wb.mapping);
+      setRows(null);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  const extract = async (html) => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = html ? parseSupplierHTML(html, url) : await fetchSupplier(url);
+      onDraft(result.component, result.warnings.join(' '));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="Bring your components in"
+      subtitle="Review every import before it joins your library."
+      onClose={onClose}
+      wide
+    >
+      <nav className="tabs">
+        {['Spreadsheet', 'Supplier link'].map((t) => (
+          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+            {t === 'Spreadsheet' ? <FileSpreadsheet size={16} /> : <Link size={16} />} {t}
+          </button>
+        ))}
+      </nav>
+      <div className="modal-body">
+        {tab === 'Spreadsheet' ? (
+          <>
+            <label className="dropzone">
+              <Upload size={27} />
+              <strong>{filename || 'Choose your LCSC Excel list'}</strong>
+              <span>XLSX, XLS, or CSV · up to 20 MB · 20,000 rows</span>
+              <input className="sr-only" type="file" accept=".xlsx,.xls,.csv" onChange={load} />
+            </label>
+            <button
+              className="text-button top-space"
+              onClick={() =>
+                download(
+                  'Manufacturer Part Number,Manufacturer,LCSC Part Number,Package,Quantity,Description\nNE555DR,Texas Instruments,C7593,SOIC-8,10,Precision timer\n',
+                  'icit2-import-template.csv',
+                  'text/csv',
+                )
+              }
+            >
+              <Download size={14} />
+              Download example CSV
+            </button>
+            {workbook && (
+              <>
+                <div className="form-grid top-space">
+                  <Field label="Worksheet">
+                    <select value={workbook.sheet} onChange={(e) => reread(e.target.value)}>
+                      {workbook.sheets.map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Header row (first nonblank row = 1)">
+                    <input
+                      type="number"
+                      min="1"
+                      value={workbook.headerRow + 1}
+                      onChange={(e) =>
+                        reread(workbook.sheet, Math.max(0, Number(e.target.value) - 1))
+                      }
+                    />
+                  </Field>
+                  <Field label="Supplier">
+                    <select
+                      value={supplier}
+                      onChange={(e) => {
+                        setSupplier(e.target.value);
+                        setRows(null);
+                      }}
+                    >
+                      {['LCSC', 'Mouser', 'DigiKey', 'Other'].map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="When a part already exists">
+                    <select value={duplicates} onChange={(e) => setDuplicates(e.target.value)}>
+                      <option value="skip">Skip duplicates</option>
+                      <option value="add-stock">Add imported exact quantities</option>
+                      <option value="separate">Keep as separate records</option>
+                    </select>
+                  </Field>
+                </div>
+                <div className="section-title">
+                  <h3>Match your columns</h3>
+                  <span className="small muted">{workbook.rows.length} rows found</span>
+                </div>
+                <div className="mapping-grid">
+                  {Object.entries(IMPORT_FIELDS).map(([field, label]) => (
+                    <Field key={field} label={label}>
+                      <select
+                        value={mapping[field] || ''}
+                        onChange={(e) => {
+                          setMapping((m) => ({ ...m, [field]: e.target.value }));
+                          setRows(null);
+                        }}
+                      >
+                        <option value="">Do not map</option>
+                        {workbook.headers.map((h) => (
+                          <option key={h}>{h}</option>
+                        ))}
+                      </select>
+                    </Field>
+                  ))}
+                </div>
+                <p className="small muted">
+                  Unmapped columns become searchable attributes. Order quantity is treated as owned
+                  quantity only if you map it.
+                </p>
+                <button
+                  className="button secondary"
+                  onClick={() => {
+                    setError('');
+                    setRows(mapImportRows(workbook.rows, mapping, supplier));
+                  }}
+                >
+                  Preview import
+                </button>
+                {rows && (
+                  <>
+                    <Notice>
+                      {rows.filter((r) => r.selected && !r.error).length} selected ·{' '}
+                      {rows.filter((r) => r.error).length} invalid · {duplicateCount} matching
+                      existing parts. Edit names and owned quantities below; open a component after
+                      import to adjust all its fields.
+                    </Notice>
+                    <div className="import-table-wrap">
+                      <table className="import-table">
+                        <thead>
+                          <tr>
+                            <th>
+                              <input
+                                aria-label="Select all valid rows"
+                                type="checkbox"
+                                checked={
+                                  rows.some((r) => !r.error) &&
+                                  rows.every((r) => r.error || r.selected)
+                                }
+                                onChange={(e) =>
+                                  setRows((rs) =>
+                                    rs.map((r) => ({
+                                      ...r,
+                                      selected: !r.error && e.target.checked,
+                                    })),
+                                  )
+                                }
+                              />
+                            </th>
+                            <th>Component</th>
+                            <th>Part number</th>
+                            <th>Owned</th>
+                            <th>Review</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.slice(0, 500).map((r, i) => (
+                            <tr key={r.rowNumber}>
+                              <td>
+                                <input
+                                  aria-label={`Select row ${r.rowNumber}`}
+                                  type="checkbox"
+                                  checked={r.selected}
+                                  disabled={!!r.error}
+                                  onChange={(e) =>
+                                    setRows((rs) =>
+                                      rs.map((x, j) =>
+                                        i === j ? { ...x, selected: e.target.checked } : x,
+                                      ),
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  aria-label={`Row ${r.rowNumber} name`}
+                                  value={r.component.name}
+                                  onChange={(e) =>
+                                    updatePreview(
+                                      i,
+                                      (c) => ({ ...c, name: e.target.value }),
+                                      'name',
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>{r.component.mpn || r.component.supplierPart || '—'}</td>
+                              <td>
+                                <input
+                                  aria-label={`Row ${r.rowNumber} quantity`}
+                                  type="number"
+                                  min="0"
+                                  placeholder="Unknown"
+                                  value={
+                                    r.component.stock.mode === 'exact'
+                                      ? r.component.stock.count
+                                      : ''
+                                  }
+                                  onChange={(e) =>
+                                    updatePreview(
+                                      i,
+                                      (c) => ({
+                                        ...c,
+                                        stock: {
+                                          ...c.stock,
+                                          mode: e.target.value === '' ? 'level' : 'exact',
+                                          count: Number(e.target.value),
+                                          level: 'Unknown',
+                                        },
+                                      }),
+                                      'count',
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>
+                                <span className={r.error ? 'text-danger' : 'muted'}>
+                                  {r.error ||
+                                    (duplicateOf(r.component, existing) ? 'Duplicate' : 'Ready')}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {rows.length > 500 && (
+                      <p className="small muted">
+                        Preview shows the first 500 rows. All selected valid rows will be imported.
+                      </p>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="supplier-logos">
+              <span>LCSC</span>
+              <span>mouser</span>
+              <span>DigiKey</span>
+            </div>
+            <Field label="Product page URL">
+              <input
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://www.lcsc.com/product-detail/…"
+              />
+            </Field>
+            <button
+              className="button primary top-space"
+              disabled={busy || !url.trim()}
+              onClick={() => extract()}
+            >
+              {busy ? (
+                <Busy>Reading product page…</Busy>
+              ) : (
+                <>
+                  <Link size={17} />
+                  Fetch editable draft
+                </>
+              )}
+            </button>
+            <Notice>
+              We extract public product metadata, specification tables, and file links when
+              available. Your owned quantity starts as Unknown.
+            </Notice>
+            <div className="fallback-box">
+              <h3>Have a saved product page?</h3>
+              <p>
+                Supplier protection or browser restrictions can prevent fetching. Open the product
+                in your browser, save it as HTML, then select that file. Keep its original URL in
+                the field above.
+              </p>
+              <label className="button secondary">
+                <Upload size={16} />
+                Import saved product HTML
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept=".html,.htm"
+                  disabled={busy}
+                  onChange={async (e) => {
+                    if (e.target.files[0]) {
+                      try {
+                        await readFile(e.target.files[0], 8 * 1024 * 1024);
+                        await extract(await e.target.files[0].text());
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </>
+        )}
+        <Notice error>{error}</Notice>
+      </div>
+      <footer className="modal-footer">
+        <span className="spacer" />
+        <button className="button secondary" onClick={onClose}>
+          Cancel
+        </button>
+        {tab === 'Spreadsheet' && (
+          <button
+            className="button primary"
+            disabled={busy || !rows?.some((r) => r.selected && !r.error)}
+            onClick={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                const components = prepareImport(rows, existing, duplicates);
+                if (!components.length)
+                  throw new Error(
+                    'Nothing to import. All selected rows are duplicates or invalid.',
+                  );
+                await onImport(components);
+              } catch (e) {
+                setError(e.message);
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? (
+              <Busy />
+            ) : (
+              <>
+                <Check size={17} />
+                Import selected parts
+              </>
+            )}
+          </button>
+        )}
+      </footer>
+    </Modal>
+  );
+}

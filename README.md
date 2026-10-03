@@ -1,0 +1,93 @@
+# ICit2
+
+**I see it, too.** A local electronics inventory for ICs, MCUs, SMD parts, and the files that belong with them. Desktop app + offline browser app. No account, hosted database, or application server.
+
+## Start on this machine
+
+As your regular desktop user:
+
+```sh
+cd /home/mrchaos/ICit2
+./start.sh
+```
+
+The launcher prefers the standalone Linux build in `release/ICit2-linux-x64/`. It otherwise uses the installed Electron runtime and `dist/` app. Do not run the desktop app as root.
+
+An `ICit2.desktop` launcher is also provided in the project folder. The packaged Linux application requires no Node.js installation to run.
+
+Create an inventory with a username and a password of at least 12 characters, or open an existing `.icit` file. These are **file encryption credentials**, not a web login. Both are needed to unlock the file. There is no password reset. Example components are optional and clearly marked as examples.
+
+Use **Sync & export → Export encrypted .icit file** to choose your inventory file. Desktop ICit2 then saves committed edits to that file automatically and keeps a previous encrypted `.bak` copy. Until you save a file, the app keeps only an encrypted recovery copy on this device. The browser version always requires an explicit export to update your shared file.
+
+## Included
+
+- Component create/edit/delete, categories, manufacturer/supplier part numbers, package, location, tags, notes, and arbitrary attributes.
+- Exact quantities with +/- controls and a low-stock threshold, or **Unknown / Empty / A few / Low / Medium / Plenty**. Approximate stock is never converted into a made-up count.
+- Fuzzy search over part names, numbers, manufacturers, ratings, locations, tags, and KiCad references.
+- Built-in presets for MCUs, general ICs, resistors, capacitors, TVS diodes, and transistors. Save your own presets from a component’s Attributes tab.
+- Editable explanations beside electrical attributes, including clamping and standoff voltage.
+- XLSX, XLS, and CSV imports with worksheet/header selection, column mapping, preview, row selection, and duplicate handling. Unmapped columns become searchable attributes. Sample: [`examples/lcsc-example.csv`](examples/lcsc-example.csv).
+- LCSC, Mouser, and DigiKey URL extraction into an **editable draft**, using public structured metadata and specification tables. Saved-HTML import is the fallback for supplier protection and browser CORS restrictions. Supplier inventory never becomes your owned quantity.
+- Local images, datasheets, footprints, symbols, schematics, STEP/STL/other models, and arbitrary attachments; linked URLs as well as embedded file bytes.
+- Direct URL downloads into the vault. KiCad **Library:Symbol** and **Library:Footprint** references with exact-name downloads from official library mirrors. Resistor/capacitor presets offer suggestions; check dimensions and pinout. Model availability and matching names are not guaranteed.
+- CSV, Excel, and JSON exports for other tools, plus the complete encrypted `.icit` export for sharing and backup.
+- Revision-aware merge of two copies of the same inventory, including deletions and presets. Divergent changes require an explicit choice; quantities are never silently summed.
+- Desktop Git status, inventory-only commits, push, fast-forward pull, and fetch-an-incoming-copy. Uses the system Git client and existing credentials. See [`docs/SYNC.md`](docs/SYNC.md).
+- Manual and inactivity locking, credential changes, authenticated encryption, and encrypted browser recovery storage.
+
+## Build and develop
+
+Requires **Node.js 22.12+** and npm. Git is optional for inventory sync.
+
+```sh
+npm ci
+npm run build
+npm start              # desktop, using the production build
+npm run dev:desktop    # desktop with hot reload
+npm run dev            # browser development, http://127.0.0.1:5173
+```
+
+If your npm configuration blocks dependency install scripts, run `node node_modules/electron/install.js` after installation to download the Electron runtime. SheetJS 0.20.3 is vendored from its official distribution; see [`vendor/README.md`](vendor/README.md).
+
+```sh
+npm run dist:linux     # standalone folder under release/
+npm run dist          # package for the current operating system
+```
+
+Packaging uses Electron Packager and preserves Electron’s sandbox. Windows and macOS builds should be built/tested on those systems; installers, signing, and notarization are not configured. The Linux package is a runnable folder, not an AppImage or system installer.
+
+## Offline browser use
+
+```sh
+npm run build
+npm run preview       # http://127.0.0.1:4173
+```
+
+Open once online; the production service worker caches the complete application and SQLite runtime. After it is ready, the same URL works offline, even when the preview command is stopped. Where supported, install the app using your browser’s install/add-to-home-screen action. Development mode does not install the offline cache.
+
+`dist/` is also a self-contained static website you can serve from HTTPS for an initial installation on another device. There is no backend or inventory upload. Mobile browsers require that initial HTTPS delivery; a remote plain-HTTP LAN URL does not provide the secure context required for encryption and service workers. A desktop file is opened by the desktop app; double-clicking `dist/index.html` in a browser is not supported. Browsers can evict local storage, so export your `.icit` file regularly. Native desktop use needs no HTTP server at all.
+
+## Verification
+
+```sh
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+# Or use an installed browser:
+CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e
+```
+
+Core tests cover authenticated encryption, wrong credentials, tampering, SQLite/attachment round trips, imports, fuzzy search, merge ancestry and deletion conflicts, safe URLs, and native file overwrite detection. Browser tests exercise creation, editing, stock, imports, export, locking, offline recovery, and phone layout. Desktop smoke testing uses `npm run test:desktop` with a working display (a virtual X display is fine).
+
+See [verification results](docs/VERIFICATION.md) and the [workbench screenshot](docs/workbench.png).
+
+## File format and practical limits
+
+The shareable file is **SQLite wrapped in authenticated AES-256-GCM encryption**, not a SQLCipher database. SQLite is decrypted in memory only. Every attachment, preset, and record is inside that one encrypted file. See [`docs/FORMAT.md`](docs/FORMAT.md) and [`docs/SECURITY.md`](docs/SECURITY.md).
+
+Maximum vault size: **200 MB**; per attachment: **20 MB**; spreadsheet import: **20 MB / 20,000 rows**. This implementation exports and encrypts the full SQLite image when saving; large model libraries increase memory use and save time. Use URLs for very large assets. Removed attachment bytes remain in the vault to preserve compatibility with older copies; delete sensitive data by creating a fresh inventory instead of assuming removal securely erases history.
+
+Supplier extraction is best effort and does not bypass access controls, CAPTCHA, or logins. Supplier-specific APIs requiring credentials and EasyEDA-to-KiCad conversion are not implemented. Models and schematics can be attached, downloaded, and exported; the app does not render 3D geometry or edit schematics. KiCad downloads confirm a library file exists, not that it fits an electrical design.
+
+The application source is versioned in its own Git repository. Actual inventory files and local build outputs are ignored there. No GitHub remote or public deployment is created by the app setup.

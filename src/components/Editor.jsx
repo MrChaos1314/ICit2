@@ -1,0 +1,697 @@
+import { useState } from 'react';
+import {
+  Plus,
+  Trash2,
+  Upload,
+  Download,
+  FileText,
+  Image,
+  Info,
+  BookmarkPlus,
+  Check,
+  Link as LinkIcon,
+} from 'lucide-react';
+import { Modal, Field, Notice, Busy, External } from './common';
+import {
+  CATEGORIES,
+  LEVELS,
+  BUILTIN_PRESETS,
+  ATTRIBUTE_HELP,
+  ATTACHMENT_KINDS,
+  safeUrl,
+  validateComponent,
+} from '../lib/model';
+import { readFile, download } from '../lib/storage';
+import { fetchAsset, kicadResources } from '../lib/suppliers';
+
+export default function Editor({ initial, db, presets, onSave, onClose, onDelete, onPreset }) {
+  const [draft, setDraft] = useState(() => structuredClone(initial));
+  const [tab, setTab] = useState('Details'),
+    [pending, setPending] = useState([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState('');
+  const [presetName, setPresetName] = useState(''),
+    [attachmentKind, setAttachmentKind] = useState('Datasheet');
+  const patch = (value) => setDraft((d) => ({ ...d, ...value }));
+  const patchStock = (value) => setDraft((d) => ({ ...d, stock: { ...d.stock, ...value } }));
+  const allPresets = [...BUILTIN_PRESETS, ...presets];
+  const applyPreset = (id) => {
+    const p = allPresets.find((p) => p.id === id);
+    if (p)
+      patch({
+        category: p.category,
+        package: p.package,
+        attributes: structuredClone(p.attributes),
+        kicad: { symbol: '', footprint: '', status: 'Not checked', ...(p.kicad || {}) },
+      });
+  };
+  const addFiles = async (e) => {
+    setError('');
+    try {
+      const entries = [];
+      for (const file of e.target.files)
+        entries.push({
+          id: crypto.randomUUID(),
+          name: file.name,
+          mime: file.type || 'application/octet-stream',
+          kind: file.type.startsWith('image/') ? 'Image' : attachmentKind,
+          data: await readFile(file, 20 * 1024 * 1024),
+        });
+      setPending((p) => [...p, ...entries]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      e.target.value = '';
+    }
+  };
+  const embed = async (url, kind, name, expectedSymbol) => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const asset = await fetchAsset(url);
+      if (asset.mime.includes('text/html'))
+        throw new Error(
+          'The link returned a web page. Use a direct file link, or download and attach the file manually.',
+        );
+      if (
+        expectedSymbol &&
+        !new TextDecoder().decode(asset.data).includes(`(symbol "${expectedSymbol}"`)
+      )
+        throw new Error(
+          'That symbol was not found in the official library. Check the exact Library:Symbol name.',
+        );
+      setPending((p) => [
+        ...p,
+        { ...asset, id: crypto.randomUUID(), name: name || asset.name, kind },
+      ]);
+      if (kind === 'Footprint' || kind === 'Symbol')
+        setDraft((d) => ({
+          ...d,
+          kicad: { ...d.kicad, status: 'Official library file found — verify pinout' },
+        }));
+      setNotice(`${name || asset.name} is ready to embed when you save this component.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await onSave(validateComponent(draft), pending);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  const updateAttribute = (i, value) =>
+    patch({ attributes: draft.attributes.map((a, j) => (i === j ? { ...a, ...value } : a)) });
+  const updateLink = (i, value) =>
+    patch({ links: draft.links.map((l, j) => (i === j ? { ...l, ...value } : l)) });
+  const existingAttachments = draft.attachmentIds.map((id) => db.attachment(id)).filter(Boolean);
+  const resources = kicadResources(draft.kicad || {});
+  return (
+    <Modal
+      title={initial.revision ? initial.name : 'Add a component'}
+      subtitle={
+        initial.revision
+          ? 'Specifications, stock, and everything that belongs with this part.'
+          : 'Start from a preset, or make it your own.'
+      }
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit} className="editor-form">
+        <nav className="tabs" aria-label="Component sections">
+          {['Details', 'Stock', 'Attributes', 'Files & CAD', 'Notes'].map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={t === tab ? 'active' : ''}
+              onClick={() => setTab(t)}
+            >
+              {t}
+              {t === 'Files & CAD' && (
+                <span className="tab-count">
+                  {draft.links.length + existingAttachments.length + pending.length}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="modal-body editor-body">
+          {tab === 'Details' && (
+            <>
+              <div className="preset-strip">
+                <BookmarkPlus size={19} />
+                <Field label="Apply a preset">
+                  <select
+                    aria-label="Apply a preset"
+                    defaultValue=""
+                    onChange={(e) => applyPreset(e.target.value)}
+                  >
+                    <option value="">Choose a template…</option>
+                    {allPresets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <span>Reusable fields, packages, and explanations.</span>
+              </div>
+              <div className="form-grid">
+                <Field label="Component name *">
+                  <input
+                    value={draft.name}
+                    onChange={(e) => patch({ name: e.target.value })}
+                    placeholder="e.g. STM32F103C8T6"
+                  />
+                </Field>
+                <Field label="Manufacturer part number">
+                  <input
+                    value={draft.mpn}
+                    onChange={(e) => patch({ mpn: e.target.value })}
+                    placeholder="Exact part number"
+                  />
+                </Field>
+                <Field label="Manufacturer">
+                  <input
+                    value={draft.manufacturer}
+                    onChange={(e) => patch({ manufacturer: e.target.value })}
+                  />
+                </Field>
+                <Field label="Category">
+                  <select
+                    value={draft.category}
+                    onChange={(e) => patch({ category: e.target.value })}
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="Package"
+                  help="The physical body and pin arrangement. A package family alone does not guarantee a matching footprint."
+                >
+                  <input
+                    value={draft.package}
+                    onChange={(e) => patch({ package: e.target.value })}
+                    placeholder="e.g. LQFP-48, SOIC-8, 0603"
+                  />
+                </Field>
+                <Field label="Storage location">
+                  <input
+                    value={draft.location}
+                    onChange={(e) => patch({ location: e.target.value })}
+                    placeholder="e.g. Drawer A3 · Bin 12"
+                  />
+                </Field>
+                <Field label="Supplier">
+                  <select
+                    value={draft.supplier}
+                    onChange={(e) => patch({ supplier: e.target.value })}
+                  >
+                    {['', 'LCSC', 'Mouser', 'DigiKey', 'Other'].map((s) => (
+                      <option key={s} value={s}>
+                        {s || 'Not specified'}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Supplier part number">
+                  <input
+                    value={draft.supplierPart}
+                    onChange={(e) => patch({ supplierPart: e.target.value })}
+                    placeholder="e.g. C8734"
+                  />
+                </Field>
+                <Field label="Description" className="span-2">
+                  <textarea
+                    rows={2}
+                    value={draft.description}
+                    onChange={(e) => patch({ description: e.target.value })}
+                  />
+                </Field>
+                <Field label="Tags (comma separated)" className="span-2">
+                  <input
+                    value={draft.tags.join(', ')}
+                    onChange={(e) =>
+                      patch({ tags: e.target.value.split(',').map((t) => t.trimStart()) })
+                    }
+                    placeholder="power, USB, project-name"
+                  />
+                </Field>
+              </div>
+            </>
+          )}
+          {tab === 'Stock' && (
+            <>
+              <div className="section-intro">
+                <h3>Count it. Or keep it approximate.</h3>
+                <p>You don’t have to count every part on a reel to know what’s on your bench.</p>
+              </div>
+              <div className="segmented stock-mode">
+                <button
+                  type="button"
+                  className={draft.stock.mode === 'exact' ? 'active' : ''}
+                  onClick={() => patchStock({ mode: 'exact' })}
+                >
+                  Exact quantity
+                </button>
+                <button
+                  type="button"
+                  className={draft.stock.mode === 'level' ? 'active' : ''}
+                  onClick={() => patchStock({ mode: 'level' })}
+                >
+                  Approximate level
+                </button>
+              </div>
+              {draft.stock.mode === 'exact' ? (
+                <div className="form-grid">
+                  <Field label="Quantity you own">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={draft.stock.count}
+                      onChange={(e) =>
+                        patchStock({ count: e.target.value === '' ? '' : Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                  <Field label="Show low-stock warning at or below">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={draft.stock.lowAt}
+                      onChange={(e) =>
+                        patchStock({ lowAt: e.target.value === '' ? '' : Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                </div>
+              ) : (
+                <div className="level-options">
+                  {LEVELS.map((level, i) => (
+                    <button
+                      type="button"
+                      key={level}
+                      className={level === draft.stock.level ? 'selected' : ''}
+                      onClick={() => patchStock({ level })}
+                    >
+                      <span className="level-bars">
+                        {Array.from({ length: 5 }, (_, n) => (
+                          <i key={n} className={n < Math.max(0, i - 1) ? 'filled' : ''} />
+                        ))}
+                      </span>
+                      {level}
+                      {level === draft.stock.level && <Check size={17} />}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <Notice>
+                “Empty”, “A few”, and “Low” appear under Needs restock. Approximate levels are never
+                added to exact totals.
+              </Notice>
+            </>
+          )}
+          {tab === 'Attributes' && (
+            <>
+              <div className="section-intro">
+                <h3>The details that make a part fit.</h3>
+                <p>
+                  Add electrical ratings and plain-language notes. Use the info icon to read what
+                  each rating means.
+                </p>
+              </div>
+              <div className="attribute-head">
+                <span>Attribute</span>
+                <span>Value / rating</span>
+              </div>
+              {draft.attributes.map((a, i) => (
+                <div className="attribute-editor" key={i}>
+                  <div className="attribute-row">
+                    <input
+                      aria-label={`Attribute ${i + 1} name`}
+                      list="attribute-names"
+                      value={a.name}
+                      onChange={(e) =>
+                        updateAttribute(i, {
+                          name: e.target.value,
+                          help: ATTRIBUTE_HELP[e.target.value] || a.help,
+                        })
+                      }
+                      placeholder="e.g. Clamping voltage"
+                    />
+                    <input
+                      aria-label={`Attribute ${i + 1} value`}
+                      value={a.value}
+                      onChange={(e) => updateAttribute(i, { value: e.target.value })}
+                      placeholder="e.g. 9.2 V at 1 A"
+                    />
+                    {a.help && (
+                      <span className="help" tabIndex={0} aria-label={a.help}>
+                        <Info size={17} />
+                        <span className="tooltip">{a.help}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove attribute ${i + 1}`}
+                      onClick={() =>
+                        patch({ attributes: draft.attributes.filter((_, j) => i !== j) })
+                      }
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <input
+                    className="attribute-help-input"
+                    aria-label={`Attribute ${i + 1} explanation`}
+                    value={a.help || ''}
+                    onChange={(e) => updateAttribute(i, { help: e.target.value })}
+                    placeholder="Optional explanation: what should a beginner look for?"
+                  />
+                </div>
+              ))}
+              <datalist id="attribute-names">
+                {Object.keys(ATTRIBUTE_HELP).map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() =>
+                  patch({ attributes: [...draft.attributes, { name: '', value: '', help: '' }] })
+                }
+              >
+                <Plus size={16} />
+                Add attribute
+              </button>
+              <div className="save-preset">
+                <h4>Reuse this setup</h4>
+                <p className="muted small">
+                  Save the category, package, KiCad names, and attributes as a preset.
+                </p>
+                <div className="inline-form">
+                  <input
+                    aria-label="Preset name"
+                    placeholder="Preset name"
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={!presetName.trim()}
+                    onClick={async () => {
+                      try {
+                        await onPreset({
+                          id:
+                            presets.find((p) => p.name === presetName.trim())?.id ||
+                            crypto.randomUUID(),
+                          kind: 'preset',
+                          name: presetName.trim(),
+                          category: draft.category,
+                          package: draft.package,
+                          attributes: draft.attributes,
+                          kicad: draft.kicad,
+                        });
+                        setNotice('Preset saved to this encrypted inventory.');
+                      } catch (e) {
+                        setError(e.message);
+                      }
+                    }}
+                  >
+                    <BookmarkPlus size={16} />
+                    Save preset
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          {tab === 'Files & CAD' && (
+            <>
+              <div className="section-title">
+                <div>
+                  <h3>Files that travel with the part</h3>
+                  <p className="muted small">
+                    Embedded files stay inside your encrypted inventory. Up to 20 MB each.
+                  </p>
+                </div>
+              </div>
+              <div className="attachment-upload">
+                <select
+                  aria-label="Attachment type"
+                  value={attachmentKind}
+                  onChange={(e) => setAttachmentKind(e.target.value)}
+                >
+                  {ATTACHMENT_KINDS.map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+                <label className="button secondary">
+                  <Upload size={16} />
+                  Attach local files
+                  <input type="file" multiple className="sr-only" onChange={addFiles} />
+                </label>
+              </div>
+              <div className="attachment-list">
+                {[...existingAttachments, ...pending].map((a) => (
+                  <div className="attachment" key={a.id}>
+                    {a.kind === 'Image' ? <Image size={20} /> : <FileText size={20} />}
+                    <div>
+                      <strong>{a.name}</strong>
+                      <small>
+                        {a.kind} · {(a.data.length / 1024).toFixed(0)} KB
+                        {pending.some((p) => p.id === a.id) ? ' · Pending save' : ' · Embedded'}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Download ${a.name}`}
+                      onClick={() => download(a.data, a.name, a.mime)}
+                    >
+                      <Download size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove ${a.name}`}
+                      onClick={() => {
+                        setPending((p) => p.filter((x) => x.id !== a.id));
+                        patch({ attachmentIds: draft.attachmentIds.filter((id) => id !== a.id) });
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="section-title top-space">
+                <h3>Web links & downloadable resources</h3>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() =>
+                    patch({
+                      links: [
+                        ...draft.links,
+                        { id: crypto.randomUUID(), kind: 'Reference', label: '', url: '' },
+                      ],
+                    })
+                  }
+                >
+                  <Plus size={16} />
+                  Add link
+                </button>
+              </div>
+              {draft.links.map((l, i) => (
+                <div className="link-editor" key={l.id}>
+                  <div className="inline-form">
+                    <select
+                      aria-label={`Link ${i + 1} type`}
+                      value={l.kind}
+                      onChange={(e) => updateLink(i, { kind: e.target.value })}
+                    >
+                      {[
+                        'Product',
+                        'Datasheet',
+                        'Image',
+                        'Footprint',
+                        'Symbol',
+                        '3D model',
+                        'Schematic',
+                        'CAD resources',
+                        'Reference',
+                      ].map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label={`Link ${i + 1} label`}
+                      placeholder="Label"
+                      value={l.label}
+                      onChange={(e) => updateLink(i, { label: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Remove link ${i + 1}`}
+                      onClick={() => patch({ links: draft.links.filter((_, j) => i !== j) })}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <input
+                    aria-label={`Link ${i + 1} URL`}
+                    placeholder="https://…"
+                    value={l.url}
+                    onChange={(e) => updateLink(i, { url: e.target.value })}
+                  />
+                  {safeUrl(l.url) && (
+                    <div className="link-actions">
+                      <External url={l.url}>Open link</External>
+                      {!['Product', 'Reference', 'CAD resources'].includes(l.kind) && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() => embed(l.url, l.kind)}
+                        >
+                          Download into vault
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <div className="kicad-section">
+                <div className="eyebrow">KICAD LIBRARY REFERENCES</div>
+                <div className="form-grid">
+                  <Field
+                    label="Symbol"
+                    help="Use KiCad’s Library:Symbol naming, such as Device:R. Symbol and footprint pin numbers must match your actual part."
+                  >
+                    <input
+                      value={draft.kicad?.symbol || ''}
+                      onChange={(e) =>
+                        patch({
+                          kicad: { ...draft.kicad, symbol: e.target.value, status: 'Not checked' },
+                        })
+                      }
+                      placeholder="Device:R"
+                    />
+                  </Field>
+                  <Field label="Footprint">
+                    <input
+                      value={draft.kicad?.footprint || ''}
+                      onChange={(e) =>
+                        patch({
+                          kicad: {
+                            ...draft.kicad,
+                            footprint: e.target.value,
+                            status: 'Not checked',
+                          },
+                        })
+                      }
+                      placeholder="Resistor_SMD:R_0603_1608Metric"
+                    />
+                  </Field>
+                  <Field label="Compatibility note" className="span-2">
+                    <input
+                      value={draft.kicad?.status || ''}
+                      onChange={(e) => patch({ kicad: { ...draft.kicad, status: e.target.value } })}
+                      placeholder="Checked against the datasheet…"
+                    />
+                  </Field>
+                </div>
+                <p className="small muted">
+                  Fetches exact names from the official KiCad library mirrors. A successful download
+                  confirms the file exists; check pinout and dimensions. A matching 3D model may use
+                  a different name.
+                </p>
+                <div className="button-row">
+                  {resources.map((r) => (
+                    <button
+                      type="button"
+                      key={r.kind}
+                      className="button secondary small-button"
+                      disabled={busy}
+                      onClick={() => embed(r.url, r.kind, r.name, r.symbol)}
+                    >
+                      <Download size={14} />
+                      Fetch {r.kind.toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+                <External url="https://www.kicad.org/libraries/download/">
+                  Browse official libraries
+                </External>
+              </div>
+            </>
+          )}
+          {tab === 'Notes' && (
+            <Field label="Notes, project ideas, and things to remember">
+              <textarea
+                className="notes-area"
+                rows={13}
+                value={draft.notes}
+                onChange={(e) => patch({ notes: e.target.value })}
+                placeholder="Pinout reminders, substitutes, circuit ideas, test results…"
+              />
+            </Field>
+          )}
+          <Notice>{notice}</Notice>
+          <Notice error>{error}</Notice>
+        </div>
+        <footer className="modal-footer">
+          {initial.revision && (
+            <button
+              type="button"
+              className="button danger subtle"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Delete ${initial.name}? Deletion is kept for syncing to other copies.`,
+                  )
+                )
+                  onDelete(initial);
+              }}
+            >
+              <Trash2 size={16} />
+              Delete
+            </button>
+          )}
+          <span className="spacer" />
+          <button type="button" className="button secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button primary" disabled={busy}>
+            {busy ? (
+              <Busy />
+            ) : (
+              <>
+                <Check size={17} />
+                Save component
+              </>
+            )}
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

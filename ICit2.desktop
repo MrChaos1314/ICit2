@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ICit2
+Comment=Encrypted electronics component inventory
+Exec=/home/mrchaos/ICit2/start.sh
+Path=/home/mrchaos/ICit2
+Icon=/home/mrchaos/ICit2/public/icon.png
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=ICit2

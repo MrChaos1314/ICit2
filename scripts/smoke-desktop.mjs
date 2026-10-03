@@ -1,0 +1,78 @@
+import { _electron as electron } from 'playwright';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const dir = await mkdtemp(path.join(tmpdir(), 'icit2-desktop-test-'));
+const file = path.join(dir, 'test.icit'),
+  copy = path.join(dir, 'copy.icit');
+let app;
+try {
+  app = await electron.launch({
+    chromiumSandbox: process.getuid?.() !== 0,
+    executablePath: process.env.ICIT2_DESKTOP_BINARY || undefined,
+    args: [
+      ...(process.env.ICIT2_DESKTOP_BINARY ? [] : ['.']),
+      `--user-data-dir=${path.join(dir, 'profile')}`,
+      ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+    ],
+    timeout: 30000,
+  });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.waitForLoadState('domcontentloaded');
+  assert.equal(await page.evaluate(() => typeof process), 'undefined');
+  assert.equal(await page.evaluate(() => !!window.icitDesktop && !!crypto.subtle), true);
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Choose a password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByLabel('Confirm password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByLabel('Include four clearly labeled example components').check();
+  await page.getByRole('button', { name: 'Create encrypted inventory' }).click();
+  await page.getByRole('heading', { name: 'Everything on your bench.' }).waitFor();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, file);
+  await page.getByLabel('Save encrypted inventory').click();
+  await page.getByText('Encrypted inventory saved.', { exact: true }).waitFor();
+  const original = await readFile(file);
+  assert.equal(original.subarray(0, 8).toString(), 'ICIT2DB1');
+  assert.equal(original.includes(Buffer.from('RP2040')), false);
+  await page.getByRole('button', { name: 'Add one RP2040' }).click();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit RP2040' }) })
+    .getByText('13 pcs', { exact: true })
+    .waitFor();
+  await page.getByRole('button', { name: 'Add one RP2040' }).waitFor({ state: 'visible' });
+  // Wait on the application's actual save state, not a fixed delay.
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('button')].find(
+        (b) => b.getAttribute('aria-label') === 'Add one RP2040',
+      )?.disabled === false,
+  );
+  assert.notDeepEqual(await readFile(file), original);
+  assert.deepEqual(await readFile(`${file}.bak`), original);
+  await writeFile(file, original); // another device changed the on-disk inventory
+  await page.getByRole('button', { name: 'Add one RP2040' }).click();
+  await page.getByRole('alert').filter({ hasText: 'changed on disk' }).waitFor();
+  assert.deepEqual(await readFile(file), original);
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, copy);
+  await page.getByRole('button', { name: 'Sync & export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export encrypted .icit file' }).click();
+  await page.getByText('Encrypted inventory exported.', { exact: false }).waitFor();
+  assert.equal((await readFile(copy)).subarray(0, 8).toString(), 'ICIT2DB1');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.getByRole('heading', { name: 'Open your component library.' }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    'Desktop smoke passed: secure renderer, create, encrypted save, autosave, backup, external-change protection, export recovery copy, lock.',
+  );
+} finally {
+  await app?.close();
+  await rm(dir, { recursive: true, force: true });
+}

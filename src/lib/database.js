@@ -1,0 +1,136 @@
+import initSqlJs from 'sql.js';
+import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import { revision, validateComponent } from './model';
+let sqlPromise;
+export async function openDatabase(bytes) {
+  sqlPromise ||= initSqlJs({ locateFile: () => wasmUrl });
+  const SQL = await sqlPromise;
+  const db = bytes ? new SQL.Database(bytes) : new SQL.Database();
+  try {
+    if (!bytes) {
+      db.run(
+        'CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL); CREATE TABLE attachments (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, kind TEXT NOT NULL, data BLOB NOT NULL);',
+      );
+      db.run('INSERT INTO meta VALUES (?, ?), (?, ?)', [
+        'version',
+        '1',
+        'vaultId',
+        crypto.randomUUID(),
+      ]);
+    }
+    if (db.exec("SELECT value FROM meta WHERE key='version'")[0]?.values[0][0] !== '1')
+      throw new Error('Unsupported database version.');
+    const check = db.exec('PRAGMA quick_check')[0]?.values[0][0];
+    if (check !== 'ok') throw new Error('Database integrity check failed.');
+    const api = {
+      db,
+      id: db.exec("SELECT value FROM meta WHERE key='vaultId'")[0]?.values[0][0],
+      records(kind, includeDeleted = false) {
+        const stmt = db.prepare(
+          kind ? 'SELECT data FROM records WHERE kind=?' : 'SELECT data FROM records',
+        );
+        if (kind) stmt.bind([kind]);
+        const rows = [];
+        try {
+          while (stmt.step()) {
+            const r = JSON.parse(stmt.getAsObject().data);
+            if (includeDeleted || !r.deleted) rows.push(r);
+          }
+        } finally {
+          stmt.free();
+        }
+        return rows;
+      },
+      put(record, raw = false) {
+        const stmt = db.prepare('SELECT data FROM records WHERE id=?');
+        stmt.bind([record.id]);
+        let old;
+        try {
+          if (stmt.step()) old = JSON.parse(stmt.getAsObject().data);
+        } finally {
+          stmt.free();
+        }
+        const validated =
+          record.kind === 'component' && !record.deleted ? validateComponent(record) : record;
+        const r = raw ? validated : revision(validated, old);
+        db.run('INSERT OR REPLACE INTO records VALUES (?, ?, ?)', [
+          r.id,
+          r.kind,
+          JSON.stringify(r),
+        ]);
+        return r;
+      },
+      remove(record) {
+        return api.put({ ...record, deleted: true });
+      },
+      transaction(fn) {
+        db.run('BEGIN');
+        try {
+          const result = fn();
+          db.run('COMMIT');
+          return result;
+        } catch (e) {
+          db.run('ROLLBACK');
+          throw e;
+        }
+      },
+      attach({
+        id = crypto.randomUUID(),
+        name,
+        mime = 'application/octet-stream',
+        kind = 'Other',
+        data,
+      }) {
+        if (data.length > 20 * 1024 * 1024)
+          throw new Error('Each attachment must be 20 MB or smaller.');
+        db.run('INSERT OR IGNORE INTO attachments VALUES (?, ?, ?, ?, ?)', [
+          id,
+          name,
+          mime,
+          kind,
+          new Uint8Array(data),
+        ]);
+        return id;
+      },
+      attachment(id) {
+        const stmt = db.prepare('SELECT * FROM attachments WHERE id=?');
+        stmt.bind([id]);
+        try {
+          return stmt.step() ? stmt.getAsObject() : null;
+        } finally {
+          stmt.free();
+        }
+      },
+      attachments() {
+        const stmt = db.prepare('SELECT * FROM attachments');
+        const rows = [];
+        try {
+          while (stmt.step()) rows.push(stmt.getAsObject());
+        } finally {
+          stmt.free();
+        }
+        return rows;
+      },
+      export() {
+        return db.export();
+      },
+      close() {
+        db.close();
+      },
+    };
+    for (const r of api.records(undefined, true)) {
+      if (
+        !r.id ||
+        !r.revision ||
+        !['component', 'preset'].includes(r.kind) ||
+        !Array.isArray(r.ancestors)
+      )
+        throw new Error('Invalid record in inventory.');
+      if (r.kind === 'component' && !r.deleted) validateComponent(r);
+    }
+    return api;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}

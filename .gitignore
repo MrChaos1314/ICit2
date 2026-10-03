@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+test-results/
+playwright-report/
+coverage/
+*.icit
+*.icit.*
+*.sqlite
+*.db
+.env*
+!.env.example
+*.log
+tmp/
