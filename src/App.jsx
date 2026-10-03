@@ -27,6 +27,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Gate from './components/Gate';
+import ThemeToggle from './components/ThemeToggle';
+import { useTheme } from './lib/useTheme';
 import Editor from './components/Editor';
 import ImportDialog from './components/ImportDialog';
 import TransferDialog from './components/TransferDialog';
@@ -95,6 +97,7 @@ function Thumbnail({ component, db }) {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const today = useToday();
   const [vault, setVault] = useState(null),
     [version, setVersion] = useState(0),
@@ -330,7 +333,7 @@ export default function App() {
     }
     return rows;
   }, [vault, filtered, scope, version]);
-  if (!vault) return <Gate onOpen={open} />;
+  if (!vault) return <Gate onOpen={open} theme={theme} onToggleTheme={toggleTheme} />;
   const exact = components.filter((c) => c.stock.mode === 'exact'),
     approximate = components.length - exact.length,
     low = components.filter((c) => needsRestock(c, today)).length;
@@ -503,6 +506,7 @@ export default function App() {
             </strong>
           </div>
           <div className="topbar-actions">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <span className="local-pill">
               <HardDrive size={14} />
               Local workspace

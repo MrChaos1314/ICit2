@@ -60,7 +60,7 @@ function fetchPublic(value, { supplier = false, limit = 20 * 1024 * 1024, redire
       url,
       {
         headers: {
-          'User-Agent': 'ICit2/0.12 (component inventory)',
+          'User-Agent': 'ICit2/0.13 (component inventory)',
           Accept: supplier ? 'text/html,application/xhtml+xml' : '*/*',
           'Accept-Encoding': 'identity',
         },

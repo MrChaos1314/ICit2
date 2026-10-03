@@ -28,6 +28,8 @@ try {
   await page.waitForLoadState('domcontentloaded');
   assert.equal(await page.evaluate(() => typeof process), 'undefined');
   assert.equal(await page.evaluate(() => !!window.icitDesktop && !!crypto.subtle), true);
+  await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   await app.evaluate(({ ipcMain }) => {
     global.__icitSupplierRequests = 0;
     global.__icitImageRequests = 0;
@@ -482,9 +484,17 @@ try {
     .selectOption({ label: 'Datasheet · bulk-datasheet.pdf' });
   await page.getByRole('img', { name: /PDF preview of .*page 1/ }).waitFor();
   await page.getByText('Page 1 / 2', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Switch to light mode', exact: true }).waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await page.getByRole('button', { name: 'Switch to light mode', exact: true }).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, import-history removal without stock changes, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened, KiCad footprint/model bundle with persistent match labels and combined storage locking, selected bulk category/resource refresh with offline PDFs, persisted collapsible sidebar.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, import-history removal without stock changes, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened, KiCad footprint/model bundle with persistent match labels and combined storage locking, selected bulk category/resource refresh with offline PDFs, persisted collapsible sidebar, dark mode throughout with persistence after lock and reload.',
   );
 } finally {
   await app?.close();

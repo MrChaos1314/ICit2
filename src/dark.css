@@ -1,0 +1,364 @@
+/* Device-local appearance. Media keeps its original colors and drawing paper. */
+:root[data-theme='dark'] {
+  color: #e4eadf;
+  background: #111916;
+  --ink: #e4eadf;
+  --muted: #afbbaa;
+  --line: #3a4b3f;
+  --green: #b7df89;
+  --surface: #1a2520;
+  --model-background: #17231d;
+  --raised: #223029;
+  --subtle: #18221d;
+  --hover: #29382f;
+  --faint: #97a690;
+  --good-bg: #253923;
+  --good-text: #bce193;
+  --good-line: #47613a;
+  --warning-bg: #362e1e;
+  --warning-text: #ebca83;
+  --warning-line: #715d35;
+  --error-bg: #3b2521;
+  --error-text: #f2a492;
+  --error-line: #76443a;
+}
+
+[data-theme='dark'] {
+  a,
+  .text-button,
+  .text-button:hover {
+    color: var(--green);
+  }
+  input,
+  select,
+  textarea,
+  .inventory-toolbar > select {
+    background: var(--subtle);
+    border-color: var(--line);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--faint);
+  }
+  input:focus,
+  select:focus,
+  textarea:focus,
+  .search-box:focus-within {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px #b7df8920;
+  }
+  ::selection {
+    background: #527a3d;
+    color: #fff;
+  }
+  .button.primary {
+    background: var(--green);
+    color: #162116;
+  }
+  .button.primary:hover {
+    background: #c9efa0;
+  }
+  .button.secondary {
+    background: var(--raised);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .button.secondary:hover,
+  .icon-button:hover,
+  .quick-stock button:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .button.danger,
+  .text-danger,
+  .bom-issues.errors,
+  .bom-issue.error-text {
+    color: var(--error-text);
+  }
+  .button.danger:hover {
+    background: var(--error-bg);
+  }
+  .notice,
+  .stock-badge.healthy,
+  .cad-match-exact,
+  .bom-receipt {
+    background: var(--good-bg);
+    color: var(--good-text);
+    border-color: var(--good-line);
+  }
+  .notice.error {
+    background: var(--error-bg);
+    color: var(--error-text);
+    border-color: var(--error-line);
+  }
+  .badge.warning,
+  .stock-badge.low,
+  .cad-match-nearest {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+  .bom-issues.warnings,
+  .bom-warnings {
+    color: var(--warning-text);
+  }
+  .stock-badge.unknown,
+  .cad-match:not(.cad-match-exact, .cad-match-nearest) {
+    background: var(--raised);
+    color: var(--muted);
+  }
+
+  /* Shared surfaces across the library, imports, BOMs and editor. */
+  .topbar,
+  .stat-card,
+  .inventory-panel,
+  .modal,
+  .bom-line {
+    background: var(--surface);
+  }
+  .gate-form-wrap {
+    background: #111916;
+  }
+  .modal-backdrop {
+    background: #0009;
+  }
+  .modal-footer,
+  .inventory-table th,
+  .import-table th,
+  .bom-summary-table th,
+  .search-box,
+  .conflict-details pre,
+  .media-content,
+  .bom-line.excluded {
+    background: var(--subtle);
+    border-color: var(--line);
+  }
+  .segmented,
+  .local-pill,
+  .package-tag,
+  .search-box kbd,
+  .preset-strip,
+  .save-preset,
+  .attachment-upload,
+  .link-editor,
+  .fallback-box,
+  .supplier-detail,
+  .bom-approx,
+  .kicad-matcher {
+    background: var(--raised);
+    border-color: var(--line);
+  }
+  .segmented button.active,
+  .lock-emblem,
+  .vault-card,
+  .preset-icon,
+  .instruction-steps b,
+  .selection-toolbar,
+  .conflict-choices > label.selected,
+  .level-options > button.selected {
+    background: var(--good-bg);
+    color: var(--good-text);
+    border-color: var(--good-line);
+  }
+  .restock-stat {
+    background: var(--raised);
+    border-color: var(--line);
+  }
+  .restock-stat strong {
+    color: var(--warning-text);
+  }
+  .restock-stat:hover,
+  .inventory-table tbody tr:hover {
+    background: var(--hover);
+  }
+  .inventory-table .component-selected,
+  .inventory-table .component-selected:hover {
+    background: var(--good-bg);
+  }
+  .component-select input,
+  .component-selection-heading input {
+    accent-color: var(--green);
+  }
+  .inventory-toolbar,
+  .inventory-table td,
+  .inventory-table tbody tr,
+  .bulk-stock-review li,
+  .asset-card,
+  .attachment,
+  .preset-item,
+  .conflict-card,
+  .conflict-choices > label,
+  .level-options > button,
+  .quick-stock button,
+  .media-match {
+    border-color: var(--line);
+  }
+  .part-thumb,
+  .part-thumb.mcu {
+    color: var(--green);
+    background: var(--raised);
+    border-color: var(--line);
+  }
+  .dropzone {
+    color: var(--green);
+    background: var(--subtle);
+    border-color: #69865b;
+  }
+  .dropzone:hover {
+    background: var(--good-bg);
+  }
+  .level-bars i {
+    background: var(--line);
+  }
+  .level-bars i.filled {
+    background: var(--green);
+  }
+
+  /* Secondary copy stays readable on every dark surface. */
+  .field-label,
+  .breadcrumb strong,
+  .component-title strong,
+  .empty-state h3,
+  .instruction-steps strong {
+    color: var(--ink);
+  }
+  .icon-button,
+  .eyebrow,
+  .help,
+  .segmented button,
+  .gate-security,
+  .file-selection small,
+  .breadcrumb,
+  .local-pill,
+  .page-heading p,
+  .stat-card > span,
+  .stat-card em,
+  .stat-card small,
+  .selection-toolbar small,
+  .inventory-table th,
+  .import-table th,
+  .search-box,
+  .search-box kbd,
+  .component-title small,
+  .category-text,
+  .package-tag,
+  .stock-description,
+  .quick-stock,
+  .quick-stock button,
+  .empty-state p,
+  .workspace-footer,
+  .asset-card > svg,
+  .asset-card > span,
+  .asset-card small,
+  .asset-count,
+  .modal-header p,
+  .tabs button,
+  .preset-strip > svg,
+  .preset-strip > span,
+  .preset-strip small,
+  .level-options > button,
+  .attribute-head,
+  .attachment > svg,
+  .attachment small,
+  .dropzone span,
+  .fallback-box p,
+  .vault-card p,
+  .vault-card small,
+  .instruction-steps span,
+  .conflict-choices span > span,
+  .conflict-choices small,
+  .conflict-card summary,
+  .preset-item small,
+  .supplier-data small,
+  .supplier-specs dt,
+  .import-category-source,
+  .bom-source,
+  .bom-needed,
+  .bom-line.excluded,
+  .bom-summary-table th,
+  .bom-summary-table td small,
+  .bom-receipt small,
+  .bom-saved p,
+  .bom-saved small {
+    color: var(--muted);
+  }
+  .component-title em,
+  .row-open,
+  .slash,
+  .stat-card > span svg,
+  .empty-state > svg {
+    color: var(--faint);
+  }
+  .workspace-footer .text-button,
+  .tabs button.active,
+  .level-options > button.selected,
+  .dropzone strong,
+  .vault-card > svg,
+  .bom-best {
+    color: var(--green);
+  }
+  .tab-count {
+    background: var(--raised);
+    color: var(--green);
+  }
+  .attribute-help-input {
+    color: var(--muted) !important;
+  }
+  .supplier-logos > span {
+    color: var(--green);
+  }
+  .supplier-logos > span:first-child {
+    color: #a9bee8;
+  }
+  .supplier-logos > span:last-child {
+    color: var(--error-text);
+  }
+
+  /* Distinct resource colors are retained in both appearances. */
+  .resource-badge {
+    color: var(--good-text);
+    background: var(--good-bg);
+    border-color: var(--good-line);
+  }
+  .resource-image {
+    color: #d5b7ee;
+    background: #342840;
+    border-color: #5a456c;
+  }
+  .resource-datasheet {
+    color: var(--error-text);
+    background: var(--error-bg);
+    border-color: var(--error-line);
+  }
+  .resource-symbol {
+    color: var(--warning-text);
+    background: var(--warning-bg);
+    border-color: var(--warning-line);
+  }
+  .resource-schematic {
+    color: #9ed6e0;
+    background: #213940;
+    border-color: #3c5b62;
+  }
+  .resource-model,
+  .resource-reference {
+    color: #a9bee8;
+    background: #253147;
+    border-color: #425477;
+  }
+  .resource-cad {
+    color: #eac18b;
+    background: #3c3021;
+    border-color: #6e5432;
+  }
+  .resource-other {
+    color: var(--muted);
+    background: var(--raised);
+    border-color: var(--line);
+  }
+  .resource-badge:hover {
+    filter: brightness(1.12);
+  }
+  .resource-badge:focus-visible {
+    outline-color: var(--green);
+  }
+}

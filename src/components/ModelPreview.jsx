@@ -15,7 +15,16 @@ export default function ModelPreview({ file }) {
       controls,
       observer,
       group,
+      renderScene,
       disposed = false;
+    const updateAppearance = () => {
+      if (!renderer || !host.current || disposed) return;
+      renderer.setClearColor(
+        getComputedStyle(host.current).getPropertyValue('--model-background').trim() || '#edf2ef',
+      );
+      renderScene?.();
+    };
+    window.addEventListener('icit2-theme-change', updateAppearance);
     setStatus('Loading 3D model…');
     setError('');
     const disposeModel = () =>
@@ -34,7 +43,7 @@ export default function ModelPreview({ file }) {
           );
         }
         renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-        renderer.setClearColor('#edf2ef');
+        updateAppearance();
         renderer.domElement.setAttribute('aria-label', `3D preview of ${file.name}`);
         renderer.domElement.setAttribute('role', 'img');
         renderer.domElement.tabIndex = 0;
@@ -77,6 +86,7 @@ export default function ModelPreview({ file }) {
         controls.maxDistance = 30;
         controls.enableDamping = false;
         const render = () => renderer.render(scene, camera);
+        renderScene = render;
         reset.current = () => {
           const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
           const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
@@ -112,10 +122,12 @@ export default function ModelPreview({ file }) {
           controls?.dispose();
           renderer?.dispose();
           renderer?.domElement.remove();
+          window.removeEventListener('icit2-theme-change', updateAppearance);
         }
       });
     return () => {
       disposed = true;
+      window.removeEventListener('icit2-theme-change', updateAppearance);
       controller.abort();
       observer?.disconnect();
       controls?.dispose();

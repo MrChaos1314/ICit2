@@ -17,6 +17,7 @@
   --green: #274b3d;
   --lime: #c1ed7d;
   --surface: #fff;
+  --model-background: #edf2ef;
 }
 .supplier-controls {
   display: flex;
@@ -620,6 +621,7 @@ small {
   color: #f0f8e8;
 }
 .brand-icon {
+  flex-shrink: 0;
   width: 39px;
   height: 39px;
   border: 1px solid #6b855b70;
@@ -873,11 +875,17 @@ small {
   color: #74947e;
 }
 .gate-form-wrap {
+  position: relative;
   padding: 45px 30px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #fafbf8;
+}
+.gate-appearance {
+  position: absolute;
+  top: 18px;
+  right: 22px;
 }
 .gate-form {
   width: 100%;
@@ -954,6 +962,9 @@ small {
   padding: 27px 17px 14px;
   z-index: 20;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  color-scheme: dark;
 }
 .sidebar-top {
   padding: 0 10px;

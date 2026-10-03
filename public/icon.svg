@@ -6,7 +6,7 @@
     <path d="M18 48S30 29 48 29s30 19 30 19-12 19-30 19-30-19-30-19Z" fill="#274b3d"/>
     <circle cx="48" cy="48" r="16" fill="#bcee80" stroke="none"/>
     <circle cx="48" cy="48" r="12" fill="#182c28" stroke="none"/>
-    <path d="M48 42c0-5 9-5 9 0 0 3-7 5-9 9h9" stroke="#fffdf0" stroke-width="3.3"/>
+    <path d="M48 42c0-5 9-5 9 0 0 3-7 5-9 9h9" transform="translate(15.4 12.7) scale(.72)" stroke="#fffdf0" stroke-width="3.3"/>
   </g>
   <g fill="#bcee80">
     <circle cx="48" cy="10" r="3"/><circle cx="27" cy="15" r="3"/><circle cx="69" cy="15" r="3"/>

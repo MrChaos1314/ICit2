@@ -74,7 +74,10 @@ test('gallery arrows switch photos, KiCad geometry, multipage PDF and 3D models,
 }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('icit2-theme', 'dark'));
   await setup(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.picture-stage')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('img', { name: 'Preview of part.png', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Next media', exact: true }).click();
   await expect(

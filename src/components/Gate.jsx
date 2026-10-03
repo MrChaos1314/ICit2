@@ -12,8 +12,9 @@ import { cacheGet, cacheSet, readFile, acquireSessionLock, download } from '../l
 import { createSession, seal, unseal } from '../lib/crypto';
 import { openDatabase } from '../lib/database';
 import { exampleComponents } from '../lib/examples';
+import ThemeToggle from './ThemeToggle';
 
-export default function Gate({ onOpen }) {
+export default function Gate({ onOpen, theme, onToggleTheme }) {
   const [mode, setMode] = useState('create'),
     [cache, setCache] = useState(null),
     [file, setFile] = useState(null);
@@ -135,10 +136,13 @@ export default function Gate({ onOpen }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.12</span>
+          ICit2 <span>Component library · v0.13</span>
         </div>
       </section>
       <section className="gate-form-wrap">
+        <div className="gate-appearance">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
         <form className="gate-form" onSubmit={submit}>
           <div className="lock-emblem">
             <LockKeyhole size={27} />
