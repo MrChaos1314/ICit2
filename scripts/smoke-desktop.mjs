@@ -29,6 +29,8 @@ try {
     ipcMain.removeHandler('supplier:fetch');
     ipcMain.handle('supplier:fetch', () => {
       global.__icitSupplierRequests++;
+      if (global.__icitSupplierUnavailable)
+        return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","category":"Microcontrollers","offers":{"availability":"https://schema.org/OutOfStock","inventoryLevel":0}}</script>';
       return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","category":"Microcontrollers","offers":{"availability":"https://schema.org/InStock","inventoryLevel":99}}</script>';
     });
   });
@@ -132,9 +134,45 @@ try {
     .getByText('LCSC · In stock · 99 available', { exact: true })
     .waitFor();
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 1);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
+  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await page.getByLabel('Show low-stock warning at or below', { exact: true }).fill('20');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Accept warning', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await app.evaluate(() => {
+    global.__icitSupplierUnavailable = true;
+  });
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  const card = page.getByLabel('Supplier data for RP2040', { exact: true });
+  await card.getByText('LCSC · Out of stock · 0 available', { exact: true }).waitFor();
+  await card.getByLabel('Expected availability date', { exact: true }).fill('2099-01-01');
+  await card.getByRole('button', { name: 'Available later', exact: true }).click();
+  await card
+    .getByText('Expected availability: 2099-01-01 · warning paused', { exact: true })
+    .waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory' }).click();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit RP2040', exact: true }) })
+    .getByText('Warning accepted', { exact: true })
+    .waitFor();
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await card
+    .getByText('Expected availability: 2099-01-01 · warning paused', { exact: true })
+    .waitFor();
+  assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 2);
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, supplier refresh off by default, separate cached availability, lock and reopen.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, supplier refresh off by default, separate cached availability, stock warning acknowledgment and supplier availability date, lock and reopen.',
   );
 } finally {
   await app?.close();

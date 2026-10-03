@@ -11,6 +11,7 @@ import {
   supplierTarget,
 } from '../src/lib/supplier-refresh';
 import { exportWorkbook } from '../src/lib/importers';
+import { preserveRefreshedCategory } from '../src/lib/categories';
 
 beforeAll(() => {
   global.DOMParser = new JSDOM().window.DOMParser;
@@ -101,6 +102,90 @@ describe('supplier inventory extraction', () => {
   });
 });
 describe('manual refresh and preferences', () => {
+  it('fills categories on refresh and updates supplier categories without additional fetches', async () => {
+    let current = { ...part(), category: 'Other' },
+      calls = 0,
+      category = 'Embedded/Microcontrollers';
+    const refresh = () =>
+      refreshSupplierRecords({
+        records: [current],
+        provider: 'per-part',
+        signal: new AbortController().signal,
+        getCurrent: () => current,
+        save: async (c) => {
+          current = c;
+        },
+        fetchProduct: async (url) => {
+          calls++;
+          return parseSupplierHTML(page({ inventoryLevel: 3 }, { category }), url);
+        },
+      });
+    await refresh();
+    expect(current.category).toBe('Microcontrollers');
+    expect(current.categoryOrigin).toEqual({
+      mode: 'supplier',
+      provider: 'LCSC',
+      category: 'Microcontrollers',
+    });
+    expect(current.attributes.find((a) => a.name === 'Supplier category').value).toBe(category);
+    category = 'Integrated circuits/Memory';
+    await refresh();
+    expect(current.category).toBe('Integrated circuits');
+    category = 'Unmapped taxonomy';
+    await refresh();
+    expect(current.category).toBe('Integrated circuits');
+    expect(calls).toBe(3);
+  });
+  it('preserves a category chosen while a fetch is in progress, including manual Other', async () => {
+    let current = part();
+    await refreshSupplierRecords({
+      records: [current],
+      provider: 'per-part',
+      signal: new AbortController().signal,
+      getCurrent: () => current,
+      save: async (c) => {
+        current = c;
+      },
+      fetchProduct: async (url) => {
+        current = { ...current, category: 'Other', categoryOrigin: { mode: 'manual' } };
+        return response(url);
+      },
+    });
+    expect(current.category).toBe('Other');
+    expect(current.attributes.find((a) => a.name === 'Supplier category').value).toBe(
+      'Microcontrollers',
+    );
+  });
+  it('keeps a refreshed category when an older editor saves, while preserving deliberate edits', () => {
+    const original = { ...part(), category: 'Other' };
+    const current = {
+      ...original,
+      category: 'Microcontrollers',
+      categoryOrigin: { mode: 'supplier', provider: 'LCSC', category: 'Microcontrollers' },
+      attributes: [{ name: 'Supplier category', value: 'Embedded/Microcontrollers' }],
+    };
+    expect(
+      preserveRefreshedCategory({ ...original, notes: 'My note' }, original, current),
+    ).toMatchObject({
+      category: 'Microcontrollers',
+      notes: 'My note',
+      attributes: current.attributes,
+    });
+    expect(
+      preserveRefreshedCategory(
+        { ...original, category: 'Diodes', categoryOrigin: { mode: 'manual' } },
+        original,
+        current,
+      ).category,
+    ).toBe('Diodes');
+    expect(
+      preserveRefreshedCategory(
+        { ...original, categoryOrigin: { mode: 'manual' } },
+        original,
+        current,
+      ).category,
+    ).toBe('Other');
+  });
   it('defaults to no startup requests, accepts only explicit opt-in, and recovers malformed preferences', () => {
     for (const value of [null, 'bad', 'null', '{"onOpen":"true"}'])
       expect(readRefreshPreferences({ getItem: () => value }).onOpen).toBe(false);
@@ -136,6 +221,7 @@ describe('manual refresh and preferences', () => {
   });
   it('refreshes cached data while preserving concurrent stock edits, curated fields, and links', async () => {
     let current = part();
+    current.categoryOrigin = { mode: 'manual' };
     const original = structuredClone(current);
     const result = await refreshSupplierRecords({
       records: [original],

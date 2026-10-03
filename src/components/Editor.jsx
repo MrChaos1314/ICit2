@@ -26,6 +26,9 @@ import { readFile, download } from '../lib/storage';
 import { fetchAsset, kicadResources, supplierFor } from '../lib/suppliers';
 import { PROVIDERS, cachedSupplier } from '../lib/supplier-refresh';
 import SupplierData from './SupplierData';
+import { stockWarning, resolveWarning } from '../lib/warnings';
+import WarningControls from './WarningControls';
+import { supplierCategoryOrigin, preserveRefreshedCategory } from '../lib/categories';
 
 export default function Editor({
   initial,
@@ -36,8 +39,10 @@ export default function Editor({
   onDelete,
   onPreset,
   supplierRefresh,
+  onSupplierWarningResolve,
+  today,
 }) {
-  const [draft, setDraft] = useState(() => structuredClone(initial));
+  const [localDraft, setDraft] = useState(() => structuredClone(initial));
   const [tab, setTab] = useState('Details'),
     [pending, setPending] = useState([]),
     [busy, setBusy] = useState(false),
@@ -49,6 +54,7 @@ export default function Editor({
     PROVIDERS.includes(initial.supplier) ? initial.supplier : 'LCSC',
   );
   const latest = db.records('component').find((c) => c.id === initial.id);
+  const draft = preserveRefreshedCategory(localDraft, initial, latest);
   const supplierData = cachedSupplier(
     { ...draft, supplierData: { ...draft.supplierData, ...latest?.supplierData } },
     dataProvider,
@@ -68,6 +74,7 @@ export default function Editor({
     if (p)
       patch({
         category: p.category,
+        categoryOrigin: { mode: 'manual' },
         package: p.package,
         attributes: structuredClone(p.attributes),
         kicad: { symbol: '', footprint: '', status: 'Not checked', ...(p.kicad || {}) },
@@ -217,12 +224,19 @@ export default function Editor({
                   <select
                     aria-label="Category"
                     value={draft.category}
-                    onChange={(e) => patch({ category: e.target.value })}
+                    onChange={(e) =>
+                      patch({ category: e.target.value, categoryOrigin: { mode: 'manual' } })
+                    }
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </select>
+                  <span className="small muted">
+                    {draft.categoryOrigin?.mode === 'manual'
+                      ? 'Your choice is kept during supplier refresh.'
+                      : 'Supplier refresh can update this category. Choose one to keep it manually.'}
+                  </span>
                   {draft.attributes.find((a) => a.name === 'Supplier category') && (
                     <span className="small muted">
                       Supplier: {draft.attributes.find((a) => a.name === 'Supplier category').value}
@@ -377,9 +391,30 @@ export default function Editor({
                 </div>
               )}
               <Notice>
-                “Empty”, “A few”, and “Low” appear under Needs restock. Approximate levels are never
-                added to exact totals.
+                “Empty”, “A few”, and “Low” appear under Needs restock unless their warning is
+                accepted or paused. Approximate levels are never added to exact totals.
               </Notice>
+              <WarningControls
+                key={stockWarning(draft)?.signature || 'none'}
+                warning={stockWarning(draft)}
+                resolutions={draft.warningResolutions}
+                today={today}
+                onResolve={(action) => {
+                  const warning = stockWarning(draft);
+                  patch({
+                    warningResolutions: {
+                      ...draft.warningResolutions,
+                      stock: resolveWarning(warning, action, today),
+                    },
+                  });
+                }}
+              />
+              {stockWarning(draft) && (
+                <p className="small muted top-space">
+                  Save the component to apply warning preferences. An expected date pauses the
+                  reminder; it does not add stock.
+                </p>
+              )}
             </>
           )}
           {tab === 'Supplier' && (
@@ -407,7 +442,17 @@ export default function Editor({
                 Supplier stock is separate from your owned stock.
               </p>
               <section className="supplier-detail">
-                <SupplierData data={supplierData} />
+                <SupplierData
+                  data={supplierData}
+                  resolutions={latest?.warningResolutions || draft.warningResolutions}
+                  today={today}
+                  onResolve={
+                    initial.revision
+                      ? (action, signature) =>
+                          onSupplierWarningResolve(initial.id, dataProvider, action, signature)
+                      : undefined
+                  }
+                />
               </section>
               {supplierData?.product && (
                 <>
@@ -440,7 +485,12 @@ export default function Editor({
                             .filter((k) => p[k])
                             .map((k) => [k, p[k]]),
                         ),
-                        ...(p.category !== 'Other' ? { category: p.category } : {}),
+                        ...(p.category && p.category !== 'Other'
+                          ? {
+                              category: p.category,
+                              categoryOrigin: supplierCategoryOrigin(p.category, dataProvider),
+                            }
+                          : {}),
                         attributes: [...attrs.values()],
                         links: [
                           ...draft.links,

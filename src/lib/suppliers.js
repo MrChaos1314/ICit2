@@ -1,5 +1,5 @@
 import { newComponent, safeUrl, ATTRIBUTE_HELP } from './model';
-import { inferCategory } from './categories';
+import { inferCategory, supplierCategoryOrigin } from './categories';
 import { extractSupplierStock } from './supplier-stock';
 export function supplierFor(url) {
   try {
@@ -146,6 +146,7 @@ export function parseSupplierHTML(html, url) {
       ]);
   const category = supplierCategory(doc, product, nodes, properties, meta);
   c.category = inferCategory(category?.value);
+  if (category) c.categoryOrigin = supplierCategoryOrigin(c.category, supplier);
   for (const [name, value] of properties) {
     if (!name || !value || name.length > 100 || value.length > 500) continue;
     if (/^(manufacturer|mfr|brand)$/i.test(name)) c.manufacturer ||= value;
@@ -298,7 +299,7 @@ export async function fetchCategoryFor(component, fetchProduct = fetchSupplier) 
   const attribute = fetched.attributes.find((a) => a.name === 'Supplier category');
   if (!attribute)
     throw new Error('No category was found on the supplier page. Choose one manually.');
-  return { category: fetched.category, attribute };
+  return { category: fetched.category, categoryOrigin: fetched.categoryOrigin, attribute };
 }
 export async function fetchAsset(url) {
   if (!safeUrl(url) || !url.startsWith('https:'))

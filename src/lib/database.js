@@ -2,6 +2,7 @@ import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { revision, validateComponent } from './model';
 import { validateBomRecord } from './bom';
+import { reconcileWarningResolutions } from './warnings';
 let sqlPromise;
 export async function openDatabase(bytes) {
   sqlPromise ||= initSqlJs({ locateFile: () => wasmUrl });
@@ -58,7 +59,11 @@ export async function openDatabase(bytes) {
             : ['project', 'build'].includes(record.kind)
               ? validateBomRecord(record)
               : record;
-        const r = raw ? validated : revision(validated, old);
+        const normalized =
+          !raw && validated.kind === 'component' && !validated.deleted
+            ? reconcileWarningResolutions(validated)
+            : validated;
+        const r = raw ? normalized : revision(normalized, old);
         db.run('INSERT OR REPLACE INTO records VALUES (?, ?, ?)', [
           r.id,
           r.kind,

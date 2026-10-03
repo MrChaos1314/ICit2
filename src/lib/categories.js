@@ -26,3 +26,56 @@ export function inferCategory(value) {
     for (const [category, pattern] of rules) if (pattern.test(segment)) return category;
   return 'Other';
 }
+
+export function supplierCategoryOrigin(category, provider) {
+  return { mode: 'supplier', category, provider };
+}
+
+// A deliberate choice wins, including an intentional choice of Other.
+export function applySupplierCategory(component, data) {
+  if (data.error || !data.product) return component;
+  const { category, attributes = [] } = data.product;
+  const origin = component.categoryOrigin;
+  const attribute = attributes.find((a) => a.name === 'Supplier category');
+  const mayUpdate =
+    origin?.mode !== 'manual' &&
+    (origin?.mode !== 'supplier' || origin.category === component.category);
+  return {
+    ...component,
+    ...(mayUpdate && category && category !== 'Other'
+      ? {
+          category,
+          categoryOrigin: supplierCategoryOrigin(category, data.provider),
+        }
+      : {}),
+    ...(attribute
+      ? {
+          attributes: [
+            ...component.attributes.filter((a) => a.name !== 'Supplier category'),
+            attribute,
+          ],
+        }
+      : {}),
+  };
+}
+
+// Saving an editor opened before a refresh must not undo that refresh.
+export function preserveRefreshedCategory(draft, initial, current) {
+  if (!current) return draft;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const attribute = (c) => c.attributes.find((a) => a.name === 'Supplier category');
+  return {
+    ...draft,
+    ...(draft.category === initial.category && same(draft.categoryOrigin, initial.categoryOrigin)
+      ? { category: current.category, categoryOrigin: current.categoryOrigin }
+      : {}),
+    ...(same(attribute(draft), attribute(initial)) && attribute(current)
+      ? {
+          attributes: [
+            ...draft.attributes.filter((a) => a.name !== 'Supplier category'),
+            attribute(current),
+          ],
+        }
+      : {}),
+  };
+}

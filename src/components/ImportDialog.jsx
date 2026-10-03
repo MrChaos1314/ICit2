@@ -58,6 +58,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                   component: {
                     ...r.component,
                     category: result.category,
+                    categoryOrigin: result.categoryOrigin,
                     attributes: [
                       ...r.component.attributes.filter((a) => a.name !== 'Supplier category'),
                       result.attribute,
@@ -370,7 +371,11 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                                   onChange={(e) =>
                                     updatePreview(
                                       i,
-                                      (c) => ({ ...c, category: e.target.value }),
+                                      (c) => ({
+                                        ...c,
+                                        category: e.target.value,
+                                        categoryOrigin: { mode: 'manual' },
+                                      }),
                                       'category',
                                     )
                                   }

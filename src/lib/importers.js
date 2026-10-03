@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { newComponent, CATEGORIES, LEVELS, safeUrl } from './model';
-import { inferCategory } from './categories';
+import { inferCategory, supplierCategoryOrigin } from './categories';
 import { PROVIDERS, cachedSupplier } from './supplier-refresh';
 
 export const IMPORT_FIELDS = {
@@ -144,7 +144,8 @@ export function mapImportRows(rows, mapping, supplier = 'LCSC') {
         help: 'Original category from the spreadsheet. The library category is a suggestion.',
       });
       c.category = inferCategory(c.category);
-    }
+      c.categoryOrigin = supplierCategoryOrigin(c.category, supplier);
+    } else if (get('category')) c.categoryOrigin = { mode: 'manual' };
     c.supplier = supplier;
     let error = '';
     const quantity = get('count');

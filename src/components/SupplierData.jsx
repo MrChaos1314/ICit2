@@ -1,7 +1,9 @@
 import { supplierStockLabel } from '../lib/supplier-stock';
 import { External } from './common';
+import { supplierWarning } from '../lib/warnings';
+import WarningControls from './WarningControls';
 
-export default function SupplierData({ data, compact = false }) {
+export default function SupplierData({ data, compact = false, resolutions, onResolve, today }) {
   if (!data) return <span className="small muted">Not checked</span>;
   return (
     <div className={`supplier-data ${compact ? 'compact' : ''}`}>
@@ -14,19 +16,27 @@ export default function SupplierData({ data, compact = false }) {
           {data.error ? ' · previous result' : ''}
         </small>
       )}
-      {data.error && (
-        <span className="text-danger small">
-          Refresh failed{compact ? ' — previous data may be stale' : `: ${data.error}`}
-        </span>
-      )}
+      <WarningControls
+        key={supplierWarning(data)?.signature || 'none'}
+        warning={supplierWarning(data)}
+        resolutions={resolutions}
+        onResolve={onResolve}
+        today={today}
+        compact={compact}
+      />
       {!compact && (
         <>
           {data.attemptedAt && data.error && (
             <small>Last attempt {new Date(data.attemptedAt).toLocaleString()}</small>
           )}
-          {data.notes?.map((note, i) => (
-            <small key={i}>{note}</small>
-          ))}
+          {data.notes?.length > 0 && (
+            <details>
+              <summary>Supplier notes</summary>
+              {data.notes.map((note, i) => (
+                <small key={i}>{note}</small>
+              ))}
+            </details>
+          )}
           <External url={data.url}>Open supplier page</External>
         </>
       )}

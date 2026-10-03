@@ -1,4 +1,5 @@
 import { fetchSupplier, supplierFor } from './suppliers';
+import { applySupplierCategory } from './categories';
 
 export const PROVIDERS = ['LCSC', 'Mouser', 'DigiKey'];
 export const REFRESH_PREFS_KEY = 'icit2-supplier-refresh';
@@ -128,7 +129,7 @@ export async function refreshSupplierRecords({
           }
         : snapshot;
       await save({
-        ...current,
+        ...applySupplierCategory(current, data),
         supplierData: { ...current.supplierData, [target.provider]: data },
       });
       if (snapshot.error) report.failed++;

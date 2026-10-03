@@ -5,7 +5,14 @@ import { PROVIDERS, supplierTarget, cachedSupplier } from '../lib/supplier-refre
 import { stockLabel } from '../lib/model';
 import SupplierData from './SupplierData';
 
-export default function SupplierDialog({ components, refreshState, onClose, onEdit }) {
+export default function SupplierDialog({
+  components,
+  refreshState,
+  onClose,
+  onEdit,
+  onWarningResolve,
+  today,
+}) {
   const { preferences, updatePreferences, progress, running, error, refresh, cancel } =
     refreshState;
   const [limit, setLimit] = useState(100);
@@ -60,8 +67,9 @@ export default function SupplierDialog({ components, refreshState, onClose, onEd
         </p>
         <Notice>
           Refresh all covers the entire inventory. LCSC needs its part number or product link;
-          Mouser and DigiKey need product links. Supplier data is saved with a timestamp. Review
-          fetched details in a component’s Supplier tab to use them in your library.
+          Mouser and DigiKey need product links. Refresh also updates categories unless you chose
+          one manually. Review other fetched details in a component’s Supplier tab. Accept a warning
+          or set an expected availability date to pause it; changed conditions can warn again.
         </Notice>
         {running && (
           <Busy>
@@ -101,7 +109,14 @@ export default function SupplierDialog({ components, refreshState, onClose, onEd
                   {target.error ? (
                     <p className="small muted">{target.error}</p>
                   ) : (
-                    <SupplierData data={data} />
+                    <SupplierData
+                      data={data}
+                      resolutions={c.warningResolutions}
+                      today={today}
+                      onResolve={(action, signature) =>
+                        onWarningResolve(c.id, target.provider, action, signature)
+                      }
+                    />
                   )}
                 </div>
                 <button

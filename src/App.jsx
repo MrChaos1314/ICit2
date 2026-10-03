@@ -39,6 +39,10 @@ import { useSupplierRefresh } from './lib/useSupplierRefresh';
 import { cachedSupplier } from './lib/supplier-refresh';
 import SupplierDialog from './components/SupplierDialog';
 import SupplierData from './components/SupplierData';
+import { needsRestock, stockWarning, supplierWarning, resolveWarning } from './lib/warnings';
+import { useToday } from './lib/useToday';
+import WarningControls from './components/WarningControls';
+import { preserveRefreshedCategory } from './lib/categories';
 import { Brand, Modal, Notice, External } from './components/common';
 import { CATEGORIES, BUILTIN_PRESETS, newComponent, isLow, stockLabel } from './lib/model';
 import { seal } from './lib/crypto';
@@ -72,6 +76,7 @@ function Thumbnail({ component, db }) {
 }
 
 export default function App() {
+  const today = useToday();
   const [vault, setVault] = useState(null),
     [version, setVersion] = useState(0),
     [modal, setModal] = useState(null),
@@ -150,6 +155,18 @@ export default function App() {
     await persist();
   };
   const supplierRefresh = useSupplierRefresh(vault, active, changed);
+  const onSupplierWarningResolve = async (id, provider, action, signature) => {
+    const current = active.current?.db.records('component').find((c) => c.id === id);
+    const warning = current && supplierWarning(cachedSupplier(current, provider));
+    if (!warning || warning.signature !== signature)
+      throw new Error('The supplier result changed. Review the current warning and try again.');
+    const resolution = resolveWarning(warning, action, today);
+    active.current.db.put({
+      ...current,
+      warningResolutions: { ...current.warningResolutions, [warning.key]: resolution },
+    });
+    await changed();
+  };
   const closeModal = useCallback(() => {
     setModal(null);
     setEditing(null);
@@ -258,7 +275,7 @@ export default function App() {
     let list = searchComponents(components, query).filter(
       (c) =>
         (category === 'All components' || c.category === category) &&
-        (scope !== 'low' || isLow(c)) &&
+        (scope !== 'low' || needsRestock(c, today)) &&
         (stockFilter === 'all' || c.stock.mode === stockFilter),
     );
     if (!query)
@@ -270,7 +287,7 @@ export default function App() {
             : b.updatedAt.localeCompare(a.updatedAt),
       );
     return list;
-  }, [components, query, category, scope, stockFilter, sort]);
+  }, [components, query, category, scope, stockFilter, sort, today]);
   const assets = useMemo(() => {
     if (!vault || scope !== 'files') return [];
     const rows = [];
@@ -286,7 +303,7 @@ export default function App() {
   if (!vault) return <Gate onOpen={open} />;
   const exact = components.filter((c) => c.stock.mode === 'exact'),
     approximate = components.length - exact.length,
-    low = components.filter(isLow).length;
+    low = components.filter((c) => needsRestock(c, today)).length;
   const navigate = (newScope, newCategory = 'All components') => {
     setScope(newScope);
     setCategory(newCategory);
@@ -537,7 +554,7 @@ export default function App() {
                 {low.toLocaleString()}
                 <em>parts</em>
               </strong>
-              <small>Low, a few, or out of stock</small>
+              <small>Active low-stock reminders</small>
             </button>
           </section>
           <section className="inventory-panel">
@@ -675,6 +692,8 @@ export default function App() {
                             {cachedSupplier(c, supplierRefresh.preferences.provider) && (
                               <SupplierData
                                 data={cachedSupplier(c, supplierRefresh.preferences.provider)}
+                                resolutions={c.warningResolutions}
+                                today={today}
                                 compact
                               />
                             )}
@@ -685,7 +704,7 @@ export default function App() {
                           </td>
                           <td>
                             <span
-                              className={`stock-badge ${isLow(c) ? 'low' : c.stock.mode === 'level' && c.stock.level === 'Unknown' ? 'unknown' : 'healthy'}`}
+                              className={`stock-badge ${needsRestock(c, today) ? 'low' : isLow(c) || (c.stock.mode === 'level' && c.stock.level === 'Unknown') ? 'unknown' : 'healthy'}`}
                             >
                               <span className="stock-dot" />
                               {stockLabel(c)}
@@ -710,6 +729,14 @@ export default function App() {
                               </div>
                             ) : (
                               <small className="stock-description">approximate level</small>
+                            )}
+                            {isLow(c) && !needsRestock(c, today) && (
+                              <WarningControls
+                                warning={stockWarning(c)}
+                                resolutions={c.warningResolutions}
+                                today={today}
+                                compact
+                              />
                             )}
                           </td>
                           <td>
@@ -803,14 +830,21 @@ export default function App() {
           db={vault.db}
           presets={presets}
           supplierRefresh={supplierRefresh}
+          onSupplierWarningResolve={onSupplierWarningResolve}
+          today={today}
           onClose={closeModal}
           onSave={async (c, files) => {
             vault.db.transaction(() => {
               const current = vault.db.records('component').find((record) => record.id === c.id);
               const ids = files.map((f) => vault.db.attach(f));
               vault.db.put({
-                ...c,
+                ...preserveRefreshedCategory(c, editing, current),
                 supplierData: { ...c.supplierData, ...current?.supplierData },
+                warningResolutions: {
+                  ...c.warningResolutions,
+                  ...current?.warningResolutions,
+                  stock: c.warningResolutions?.stock,
+                },
                 tags: c.tags.map((t) => t.trim()).filter(Boolean),
                 attachmentIds: [...c.attachmentIds, ...ids],
               });
@@ -858,6 +892,8 @@ export default function App() {
           refreshState={supplierRefresh}
           onClose={closeModal}
           onEdit={edit}
+          onWarningResolve={onSupplierWarningResolve}
+          today={today}
         />
       )}
       {modal === 'bom' && (

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 const markup = (provider = 'LCSC', quantity = 2500) =>
   `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Fetched MCU', mpn: 'TEST-MCU', sku: provider === 'LCSC' ? 'C111' : 'MOUSER-111', category: 'Embedded/Microcontrollers', offers: { availability: 'https://schema.org/InStock', inventoryLevel: quantity } })}</script>`;
-async function createAndImport(page) {
+async function createAndImport(page, category = 'Resistors') {
   await page.goto('/');
   await page.getByLabel('Vault username', { exact: true }).fill('supplier-user');
   await page.getByLabel('Choose a password', { exact: true }).fill('supplier-passphrase-123');
@@ -13,7 +13,7 @@ async function createAndImport(page) {
     name: 'supplier-test.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(
-      'LCSC Part Number,Manufacture Part Number,Name,Quantity,Category,URL\nC111,TEST-MCU,My MCU,5,Resistors,https://www.mouser.com/ProductDetail/test/MCU',
+      `LCSC Part Number,Manufacture Part Number,Name,Quantity,Category,URL\nC111,TEST-MCU,My MCU,5,${category},https://www.mouser.com/ProductDetail/test/MCU`,
     ),
   });
   await page.getByRole('button', { name: 'Preview import', exact: true }).click();
@@ -26,6 +26,159 @@ async function unlock(page) {
   await page.getByRole('button', { name: 'Unlock inventory' }).click();
   await expect(page.getByRole('heading', { name: 'Everything on your bench.' })).toBeVisible();
 }
+test('refresh fills missing categories in the open editor and library and preserves a later manual choice', async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route('https://www.lcsc.com/**', async (route) => {
+    requests++;
+    await route.fulfill({
+      contentType: 'text/html',
+      headers: { 'access-control-allow-origin': '*' },
+      body: markup(),
+    });
+  });
+  await createAndImport(page, '');
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('Other');
+  await page.getByRole('button', { name: 'Supplier', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh supplier data', exact: true }).click();
+  await expect(
+    page.getByRole('dialog').getByText('LCSC · In stock · 2,500 available', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue('Microcontrollers');
+  await page.getByLabel('Storage location', { exact: true }).fill('Drawer R1');
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit My MCU', exact: true }) });
+  await expect(row).toContainText('Microcontrollers');
+  await expect(row).toContainText('5 pcs');
+  await expect(row).toContainText('Drawer R1');
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByLabel('Category', { exact: true }).selectOption('Modules');
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  await expect(page.getByText(/Refresh finished. 1 updated/)).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(row).toContainText('Modules');
+  expect(requests).toBe(2);
+});
+
+test('supplier warnings can be accepted, survive identical checks and reopening, and pause until a date without automatic requests', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-10-03T12:00:00'));
+  let requests = 0,
+    quantity = 0;
+  await page.route('https://www.lcsc.com/**', async (route) => {
+    requests++;
+    await route.fulfill({
+      contentType: 'text/html',
+      headers: { 'access-control-allow-origin': '*' },
+      body: markup('LCSC', quantity).replace(
+        'https://schema.org/InStock',
+        'https://schema.org/OutOfStock',
+      ),
+    });
+  });
+  await createAndImport(page);
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  await expect(page.getByText(/Refresh finished. 1 updated/)).toBeVisible();
+  const card = page.getByLabel('Supplier data for My MCU', { exact: true });
+  await card.getByRole('button', { name: 'Accept warning', exact: true }).click();
+  await expect(card.getByText('Warning accepted', { exact: true })).toBeVisible();
+  await expect(
+    card.getByText('Supplier availability: Out of stock · 0 available.', { exact: true }),
+  ).not.toBeVisible();
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  await expect(page.getByText(/Refresh finished. 1 updated/)).toBeVisible();
+  await expect(card.getByText('Warning accepted', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await unlock(page);
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await expect(card.getByText('Warning accepted', { exact: true })).toBeVisible();
+  expect(requests).toBe(2);
+  quantity = null;
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Accept warning', exact: true })).toBeVisible();
+  await card.getByLabel('Expected availability date', { exact: true }).fill('2026-10-05');
+  await card.getByRole('button', { name: 'Available later', exact: true }).click();
+  await expect(
+    card.getByText('Expected availability: 2026-10-05 · warning paused', { exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/warnings-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await unlock(page);
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await expect(
+    card.getByText('Expected availability: 2026-10-05 · warning paused', { exact: true }),
+  ).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-10-05T00:01:00'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(card.getByText(/Expected availability date reached/)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Accept warning', exact: true })).toBeVisible();
+  expect(requests).toBe(3);
+});
+
+test('owned-stock acknowledgment and dates control restock reminders while quantities remain unchanged', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-10-03T12:00:00'));
+  await createAndImport(page);
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await page.getByLabel('Show low-stock warning at or below', { exact: true }).fill('5');
+  await page.getByRole('button', { name: 'Accept warning', exact: true }).click();
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit My MCU', exact: true }) });
+  await expect(row).toContainText('5 pcs');
+  await expect(row).toContainText('Warning accepted');
+  await page
+    .getByRole('button', { name: /Needs restock/ })
+    .first()
+    .click();
+  await expect(page.getByRole('button', { name: 'Edit My MCU', exact: true })).toHaveCount(0);
+  await page
+    .getByRole('button', { name: /All components/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await expect(
+    page.getByRole('dialog').getByText('Warning accepted', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show warning again', exact: true }).click();
+  await page.getByLabel('Expected availability date', { exact: true }).fill('2026-10-05');
+  await page.getByRole('button', { name: 'Available later', exact: true }).click();
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await unlock(page);
+  await expect(row).toContainText('Expected availability: 2026-10-05');
+  await expect(row).toContainText('5 pcs');
+  await page
+    .getByRole('button', { name: /Needs restock/ })
+    .first()
+    .click();
+  await expect(page.getByRole('button', { name: 'Edit My MCU', exact: true })).toHaveCount(0);
+  await page.clock.setFixedTime(new Date('2026-10-05T00:01:00'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(row).toContainText('5 pcs');
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await expect(page.getByText(/Expected availability date reached/)).toBeVisible();
+  await expect(page.getByLabel('Quantity you own', { exact: true })).toHaveValue('5');
+});
 test('manual refresh persists separate supplier stock offline and leaves curated component details untouched', async ({
   page,
   context,

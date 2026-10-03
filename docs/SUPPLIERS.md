@@ -14,7 +14,21 @@ Provider choices are **Each component's supplier**, **LCSC**, **Mouser**, and **
 
 Each successful result records availability, available quantity when reported, and when ICit2 checked the page. The app reads product offer metadata, product microdata, and explicitly labeled inventory fields. Supplier quantities are reported values, not a guarantee of current ordering availability. Missing/ambiguous quantities display **quantity not reported**, distinct from a reported zero. Differing offers are not summed, and price breaks/minimum order quantities are not treated as inventory. Saved HTML imports reflect the contents of that saved page.
 
-Supplier quantities never change the quantity you own, your approximate stock level, or BOM deductions. A refresh saves the latest supplier metadata alongside the component. To use newly fetched names, categories, specifications, or links in your library, open **component → Supplier → Use fetched details in this draft**, review, and save. Location, notes, owned stock, and local attachments remain your inventory data.
+Supplier quantities never change the quantity you own, your approximate stock level, or BOM deductions. A refresh saves the latest supplier metadata alongside the component. To use newly fetched names, specifications, or links in your library, open **component → Supplier → Use fetched details in this draft**, review, and save. Location, notes, owned stock, and local attachments remain your inventory data.
+
+## Categories during refresh
+
+Refresh applies a recognized supplier category to the library immediately, including an open editor that has not changed the category. The original taxonomy remains in the **Supplier category** attribute. It uses the page already fetched for stock: there is no extra category request, and classification is a short local rule lookup. Supplier-assigned categories can be updated on later manual refreshes. Unknown categories and failed requests never replace a known library category.
+
+Choosing a category in the editor/import preview, applying a preset, or importing an explicit library category marks it as manual; refresh preserves it, even if it is Other. **Use fetched details in this draft** explicitly adopts the supplier category again. Older inventories lack category-source tracking, so their categories are eligible for refresh until chosen manually in this version. Supplier taxonomy attributes still update even when the library category is manual.
+
+## Accept or postpone warnings
+
+Supplier updates and the component's Supplier tab offer **Accept warning**, or **Expected availability date → Available later**, for unavailable/limited/unknown stock, an unreported quantity, and fetch errors. Supplier preferences save immediately. For your own low stock, open **component → Stock**, use the same controls, then **Save component**. Both exact counts and approximate low levels are supported. **Show warning again** clears an acknowledgment or future date.
+
+Preferences are inside the encrypted component record and travel with `.icit` exports and merges. The current quantity and supplier availability remain visible. Accepting a warning hides its prominent message; the details remain expandable. Accepted or postponed owned-stock warnings are removed from **Needs restock**, its count, and the warning badge. These controls do not change stock or permit BOM deductions when there is a shortage.
+
+An acknowledgment applies to the current conditions. Rechecking the same result keeps it accepted; changed stock, supplier availability/quantity, source identity, or fetch errors can create a new warning. Recovery clears the old acknowledgment so a later recurrence warns again. A future date pauses the same warning until that date in the device's local calendar, with an update at midnight or when returning to the app. Date expiry does not fetch supplier data or add inventory; check the actual availability or quantity manually.
 
 If a refresh fails, the previous successful result remains with its original timestamp and a failed-attempt message. Opening the inventory offline displays saved results. A changed part number/source hides a cache belonging to the previous identity. Browser CORS rules or supplier protection may block fetching; try the desktop app or manual saved-HTML import. Refresh does not bypass supplier access controls.
 
