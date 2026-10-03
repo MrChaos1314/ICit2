@@ -60,6 +60,8 @@ import ResourceSummary from './components/ResourceSummary';
 import ResourceIcon from './components/ResourceIcon';
 import BulkStockDialog from './components/BulkStockDialog';
 import { markOutOfStock } from './lib/bulk-stock';
+import CadMatchBadge from './components/CadMatchBadge';
+import { cadMatchFor } from './lib/kicad-matching';
 
 function Thumbnail({ component, db }) {
   const [src, setSrc] = useState('');
@@ -442,12 +444,18 @@ export default function App() {
           </button>
         </nav>
         <div className="sidebar-bottom">
-          <div className="vault-indicator">
+          <button
+            className="vault-indicator"
+            onClick={() => lock()}
+            aria-label={`Lock storage ${vault.name}`}
+            title={`Lock ${vault.name}`}
+          >
             <span>
               <LockKeyhole size={17} />
             </span>
             <div>
               <strong>{vault.name}</strong>
+              <span className="vault-lock-label">Lock storage</span>
               <small>
                 {saving
                   ? 'Encrypting changes…'
@@ -460,10 +468,6 @@ export default function App() {
                         : 'Encrypted · local recovery'}
               </small>
             </div>
-          </div>
-          <button onClick={() => lock()} className="lock-button">
-            <LockKeyhole size={15} />
-            Lock inventory<span>↗</span>
           </button>
         </div>
       </aside>
@@ -646,23 +650,6 @@ export default function App() {
                 <option value="name">Name A–Z</option>
               </select>
             </div>
-            <div className="results-bar">
-              <span>
-                <strong>{scope === 'files' ? assets.length : filtered.length}</strong>{' '}
-                {scope === 'files' ? 'files & links' : 'components'}
-                {category !== 'All components' && (
-                  <>
-                    {' '}
-                    in <b>{category}</b>
-                  </>
-                )}
-              </span>
-              <span>
-                {query
-                  ? 'Fuzzy search · closest matches first'
-                  : 'A little order. A lot more making.'}
-              </span>
-            </div>
             {scope !== 'files' && selectedComponents.length > 0 && (
               <div
                 className="selection-toolbar"
@@ -690,6 +677,7 @@ export default function App() {
             )}
             {scope === 'files' ? (
               <div className="asset-grid">
+                <p className="asset-count">{assets.length} files & links</p>
                 {assets.map((a, i) => (
                   <article className="asset-card" key={`${a.id}-${i}`}>
                     <ResourceIcon resource={a} size={24} />
@@ -697,6 +685,9 @@ export default function App() {
                     <span>
                       {a.kind} · {a.data ? 'Embedded' : 'Web link'}
                     </span>
+                    {['Footprint', '3D model'].includes(a.kind) && (
+                      <CadMatchBadge match={cadMatchFor(a.component, a.id)} />
+                    )}
                     <button className="text-button" onClick={() => edit(a.component)}>
                       {a.component.name}
                     </button>
@@ -757,7 +748,9 @@ export default function App() {
                                 )
                               }
                             />
-                            COMPONENT
+                            <span>
+                              {filtered.length} COMPONENT{filtered.length === 1 ? '' : 'S'}
+                            </span>
                           </label>
                         </th>
                         <th>CATEGORY / PACKAGE</th>
@@ -909,6 +902,7 @@ export default function App() {
             ) : (
               <div className="empty-state">
                 <Cpu size={42} />
+                <span className="small muted">0 components</span>
                 <h3>
                   {query || components.length
                     ? 'No matching components.'
@@ -977,6 +971,7 @@ export default function App() {
                 .filter(Boolean)}
               initialId={mediaId}
               preferredSymbol={editing.kicad?.symbol}
+              component={components.find((c) => c.id === editing.id) || editing}
             />
           </div>
           <footer className="modal-footer">

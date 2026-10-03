@@ -327,8 +327,61 @@ try {
     false,
   );
   assert.deepEqual(errors, []);
+  const nativeFootprint = 'QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm';
+  const nativeCAD =
+    footprint.replace('Demo_2Pad', nativeFootprint).slice(0, -1) +
+    '\n(model "${KICAD10_3DMODEL_DIR}/Package_DFN_QFN.3dshapes/Native_Shared.step"))';
+  await app.evaluate(
+    ({ ipcMain }, assets) => {
+      global.__cadRequests = [];
+      ipcMain.removeHandler('asset:fetch');
+      ipcMain.handle('asset:fetch', (_, url) => {
+        global.__cadRequests.push(url);
+        if (url.endsWith('.kicad_mod'))
+          return {
+            name: 'footprint.kicad_mod',
+            mime: 'text/plain',
+            data: Array.from(Buffer.from(assets.footprint)),
+          };
+        if (url.endsWith('/Native_Shared.step'))
+          return {
+            name: 'Native_Shared.step',
+            mime: 'application/octet-stream',
+            data: assets.step,
+          };
+        throw new Error('Unexpected CAD asset URL');
+      });
+    },
+    { footprint: nativeCAD, step: Array.from(step) },
+  );
+  await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await page.getByLabel('KiCad footprint candidate', { exact: true }).waitFor();
+  assert.equal(
+    await page.getByLabel('KiCad footprint candidate', { exact: true }).inputValue(),
+    `Package_DFN_QFN:${nativeFootprint}`,
+  );
+  await page.getByRole('button', { name: 'Fetch footprint + 3D models', exact: true }).click();
+  await page.getByText(/2 files ready/).waitFor();
+  assert.equal(
+    await page.getByLabel('Match quality for Native_Shared.step', { exact: true }).inputValue(),
+    'library-exact',
+  );
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await page.getByRole('button', { name: /^Lock storage / }).click();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory', exact: true }).click();
+  await page.getByRole('button', { name: 'View media for RP2040', exact: true }).click();
+  await page
+    .getByLabel('Preview file', { exact: true })
+    .selectOption({ label: '3D model · Native_Shared.step' });
+  await page.getByRole('img', { name: '3D preview of Native_Shared.step', exact: true }).waitFor();
+  await page.locator('.media-match').getByText('1:1 library match', { exact: true }).waitFor();
+  assert.equal((await app.evaluate(() => global.__cadRequests)).length, 2);
+  assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened, KiCad footprint/model bundle with persistent match labels and combined storage locking.',
   );
 } finally {
   await app?.close();

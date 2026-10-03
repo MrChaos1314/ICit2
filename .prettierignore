@@ -4,3 +4,4 @@ release
 vendor
 test-results
 package-lock.json
+src/data/kicad-index.json

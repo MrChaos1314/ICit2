@@ -375,7 +375,7 @@ export async function fetchAsset(url, { signal } = {}) {
 export function kicadResources(kicad) {
   const resources = [];
   const split = (value) => {
-    const m = /^([A-Za-z0-9_+.-]+):([A-Za-z0-9_+.() -]+)$/.exec(value || '');
+    const m = /^([A-Za-z0-9_+.,-]+):([A-Za-z0-9_+.,() -]+)$/.exec(value || '');
     if (!m) return null;
     return m.slice(1);
   };
@@ -385,12 +385,7 @@ export function kicadResources(kicad) {
     resources.push({
       kind: 'Footprint',
       name: `${fp[1]}.kicad_mod`,
-      url: `https://raw.githubusercontent.com/KiCad/kicad-footprints/master/${encodeURIComponent(fp[0])}.pretty/${encodeURIComponent(fp[1])}.kicad_mod`,
-    });
-    resources.push({
-      kind: '3D model',
-      name: `${fp[1]}.step`,
-      url: `https://raw.githubusercontent.com/KiCad/kicad-packages3D/master/${encodeURIComponent(fp[0])}.3dshapes/${encodeURIComponent(fp[1])}.step`,
+      url: `https://gitlab.com/kicad/libraries/kicad-footprints/-/raw/10.0.6/${encodeURIComponent(fp[0])}.pretty/${encodeURIComponent(fp[1])}.kicad_mod`,
     });
   }
   if (sym)
@@ -398,7 +393,7 @@ export function kicadResources(kicad) {
       kind: 'Symbol',
       name: `${sym[0]}.kicad_sym`,
       symbol: sym[1],
-      url: `https://raw.githubusercontent.com/KiCad/kicad-symbols/master/${encodeURIComponent(sym[0])}.kicad_sym`,
+      url: `https://gitlab.com/kicad/libraries/kicad-symbols/-/raw/10.0.6/${encodeURIComponent(sym[0])}.kicad_sym`,
     });
   return resources;
 }

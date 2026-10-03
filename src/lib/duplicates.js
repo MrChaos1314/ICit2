@@ -104,6 +104,10 @@ export function planDuplicateMerge(components, keeperId, options = {}) {
       (l) => `${l.kind}:${l.url}`,
     ),
     attachmentIds: [...new Set(ordered.flatMap((c) => c.attachmentIds))],
+    kicad: {
+      ...keeper.kicad,
+      matches: Object.assign({}, ...ordered.toReversed().map((c) => c.kicad?.matches || {})),
+    },
     attributes: unique(
       [...ordered.flatMap((c) => c.attributes), ...metadata],
       (a) => `${norm(a.name)}:${norm(a.value)}`,

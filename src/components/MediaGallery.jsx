@@ -4,6 +4,8 @@ import { mediaFiles, previewType } from '../lib/preview/files';
 import { download } from '../lib/storage';
 import { Busy, Notice } from './common';
 import ResourceIcon from './ResourceIcon';
+import CadMatchBadge from './CadMatchBadge';
+import { cadMatchFor } from '../lib/kicad-matching';
 const ModelPreview = lazy(() => import('./ModelPreview'));
 const KicadPreview = lazy(() => import('./KicadPreview'));
 const PdfPreview = lazy(() => import('./PdfPreview'));
@@ -49,7 +51,14 @@ function Picture({ file }) {
     </>
   );
 }
-export default function MediaGallery({ files, initialId, preferredSymbol, activeId, onSelect }) {
+export default function MediaGallery({
+  files,
+  initialId,
+  preferredSymbol,
+  activeId,
+  onSelect,
+  component,
+}) {
   const sorted = useMemo(() => mediaFiles(files), [files]),
     [internalId, setInternalId] = useState(initialId || sorted[0]?.id);
   const selected = activeId ?? internalId,
@@ -136,6 +145,12 @@ export default function MediaGallery({ files, initialId, preferredSymbol, active
           <Download size={18} />
         </button>
       </div>
+      {['Footprint', '3D model'].includes(file.kind) && (
+        <div className="media-match">
+          <CadMatchBadge match={cadMatchFor(component, file.id)} />
+          <span className="small muted">{cadMatchFor(component, file.id).basis}</span>
+        </div>
+      )}
       <div className="media-content" key={file.id}>
         <Suspense fallback={<Busy>Loading viewer…</Busy>}>
           {type === 'image' ? (

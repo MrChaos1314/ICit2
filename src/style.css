@@ -1096,20 +1096,7 @@ small {
   display: block;
   margin-top: 4px;
 }
-.lock-button {
-  margin-top: 12px;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #a5b69b;
-  font-size: 0.82rem;
-  padding: 10px;
-}
-.lock-button > span {
-  margin-left: auto;
-  font-size: 16px;
-}
+
 .main-area {
   margin-left: 232px;
   min-width: 0;
@@ -1288,14 +1275,7 @@ small {
   background: #fff;
   min-height: 39px;
 }
-.results-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 21px;
-  color: #65735b;
-  font-size: 0.8rem;
-}
+
 .selection-toolbar {
   display: flex;
   align-items: center;
@@ -1365,17 +1345,7 @@ small {
 .bulk-stock-review li > span {
   flex-shrink: 0;
 }
-.results-bar strong {
-  font-weight: 550;
-  color: #5a6b4e;
-}
-.results-bar b {
-  font-weight: 500;
-}
-.results-bar > span:last-child {
-  color: #72835f;
-  font-size: 0.8rem;
-}
+
 .table-scroll {
   overflow-x: auto;
 }
@@ -2471,12 +2441,7 @@ small {
     padding: 13px;
     gap: 9px;
   }
-  .results-bar {
-    padding: 14px;
-  }
-  .results-bar > span:last-child {
-    display: none;
-  }
+
   .workspace-footer {
     align-items: flex-start;
   }
@@ -3008,5 +2973,103 @@ small {
   }
   .preview-tools select {
     max-width: 180px;
+  }
+}
+
+/* Storage action, compact inventory header, and component CAD compatibility. */
+.vault-indicator {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.vault-indicator:hover {
+  background: #b6d28115;
+  border-color: #829d78;
+}
+.vault-lock-label {
+  display: block;
+  font-size: 0.78rem;
+  color: #b6d281;
+  margin-top: 5px;
+}
+.asset-count {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #61714f;
+  font-size: 0.85rem;
+}
+.cad-match {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #f0f1ed;
+  color: #626956;
+  white-space: nowrap;
+}
+.cad-match-exact {
+  background: #e6f2df;
+  color: #38642c;
+}
+.cad-match-nearest {
+  background: #fff0d4;
+  color: #865a13;
+}
+.resource-badge .cad-match {
+  font-size: 0.65rem;
+  padding: 1px 2px;
+}
+.kicad-matcher {
+  padding: 16px;
+  margin-bottom: 24px;
+  background: #f6f8f1;
+  border: 1px solid #dfe7d3;
+  border-radius: 8px;
+}
+.kicad-matcher > p {
+  margin: 10px 0 16px;
+  line-height: 1.5;
+}
+.kicad-matcher select {
+  width: 100%;
+  min-width: 0;
+}
+.cad-candidate {
+  margin: 12px 0;
+}
+.cad-candidate p {
+  line-height: 1.5;
+  margin: 8px 0;
+}
+.attachment-match {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 8px;
+}
+.attachment-match select {
+  max-width: 100%;
+  font-size: 0.75rem;
+  padding: 5px;
+}
+.attachment-match a {
+  font-size: 0.75rem;
+}
+.media-match {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e2e8d9;
+}
+@media (max-width: 700px) {
+  .component-selection-heading {
+    gap: 6px;
+    font-size: 0.68rem;
   }
 }

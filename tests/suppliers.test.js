@@ -130,7 +130,7 @@ describe('supplier extraction', () => {
       symbol: 'Device:R',
       footprint: 'Resistor_SMD:R_0603_1608Metric',
     });
-    expect(results).toHaveLength(3);
+    expect(results).toHaveLength(2);
     expect(results.find((x) => x.kind === 'Symbol').symbol).toBe('R');
     expect(results[0].url).toContain('Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod');
     expect(kicadResources({ footprint: '../../etc:passwd' })).toEqual([]);

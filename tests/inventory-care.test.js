@@ -308,6 +308,7 @@ describe('reviewed duplicate cleanup', () => {
       supplier: 'Mouser',
       supplierPart: 'M1',
       attachmentIds: [bid],
+      kicad: { matches: { [bid]: { quality: 'nearest', basis: 'Retained CAD assessment' } } },
       description: 'B',
       notes: 'second',
       links: [{ id: 'link', kind: 'Product', url: 'https://www.mouser.com/ProductDetail/test' }],
@@ -333,6 +334,7 @@ describe('reviewed duplicate cleanup', () => {
     const c = applyDuplicateMerge(db, plan, true);
     expect(c.stock.count).toBe(5);
     expect(c.attachmentIds).toEqual([aid, bid]);
+    expect(c.kicad.matches[bid].basis).toBe('Retained CAD assessment');
     expect(c.notes).toContain('second');
     expect(c.attributes).toContainEqual({
       name: 'Merged description',

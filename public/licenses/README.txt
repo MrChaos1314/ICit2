@@ -13,3 +13,11 @@ No preview library sends inventory files to a rendering service.
 
 License texts are included alongside this notice. Package versions and archive
 integrity hashes are recorded in package-lock.json.
+
+KiCad library index: derived from the official KiCad 10.0.6 libraries, maintained
+by the KiCad community (https://gitlab.com/kicad/libraries). The compact index
+contains footprint names and resolved symbol-to-footprint associations, generated
+with scripts/build-kicad-index.py. This derived index is distributed under
+CC-BY-SA 4.0 with the KiCad library exception; see kicad-libraries.txt.
+The application code remains under its own terms. Individual downloaded resources
+retain the licensing and attribution of their KiCad source files.

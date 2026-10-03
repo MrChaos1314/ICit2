@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -34,6 +34,9 @@ import ImagePreview from './ImagePreview';
 import ResourceIcon from './ResourceIcon';
 import MediaGallery from './MediaGallery';
 import { attachmentKind as detectAttachmentKind } from '../lib/preview/files';
+import { cadIdentity, cadMatchFor, mergeCadMatches } from '../lib/kicad-matching';
+import CadMatchBadge from './CadMatchBadge';
+const KicadMatcher = lazy(() => import('./KicadMatcher'));
 
 export default function Editor({
   initial,
@@ -167,6 +170,29 @@ export default function Editor({
     patch({ links: draft.links.map((l, j) => (i === j ? { ...l, ...value } : l)) });
   const existingAttachments = draft.attachmentIds.map((id) => db.attachment(id)).filter(Boolean);
   const resources = kicadResources(draft.kicad || {});
+  const reviewMatch = (file, quality) => {
+    patch({
+      kicad: {
+        ...draft.kicad,
+        matches: {
+          ...draft.kicad?.matches,
+          [file.id]: {
+            ...draft.kicad?.matches?.[file.id],
+            quality,
+            verified: quality === 'exact',
+            reviewed: true,
+            identity: cadIdentity(draft),
+            basis:
+              quality === 'exact'
+                ? 'User verified this file against the part’s datasheet, dimensions and pinout.'
+                : quality === 'nearest'
+                  ? 'User marked this as the nearest available match; compatibility is not confirmed.'
+                  : 'Compatibility has not been assessed.',
+          },
+        },
+      },
+    });
+  };
   return (
     <Modal
       title={initial.revision ? initial.name : 'Add a component'}
@@ -650,6 +676,7 @@ export default function Editor({
                   activeId={previewId}
                   onSelect={setPreviewId}
                   preferredSymbol={draft.kicad?.symbol}
+                  component={draft}
                 />
               </div>
               <div className="section-title">
@@ -696,6 +723,36 @@ export default function Editor({
                         {a.kind} · {(a.data.length / 1024).toFixed(0)} KB
                         {pending.some((p) => p.id === a.id) ? ' · Pending save' : ' · Embedded'}
                       </small>
+                      {['Footprint', '3D model'].includes(a.kind) && (
+                        <div className="attachment-match">
+                          <CadMatchBadge match={cadMatchFor(draft, a.id)} />
+                          <select
+                            aria-label={`Match quality for ${a.name}`}
+                            value={
+                              cadMatchFor(draft, a.id).quality === 'exact' &&
+                              !cadMatchFor(draft, a.id).verified
+                                ? 'library-exact'
+                                : cadMatchFor(draft, a.id).quality
+                            }
+                            onChange={(e) => reviewMatch(a, e.target.value)}
+                          >
+                            <option value="unverified">Unverified</option>
+                            {cadMatchFor(draft, a.id).quality === 'exact' &&
+                              !cadMatchFor(draft, a.id).verified && (
+                                <option value="library-exact" disabled>
+                                  1:1 library match
+                                </option>
+                              )}
+                            <option value="nearest">Nearest match</option>
+                            <option value="exact">1:1 — checked against datasheet</option>
+                          </select>
+                          {draft.kicad?.matches?.[a.id]?.sourceUrl && (
+                            <External url={draft.kicad.matches[a.id].sourceUrl}>
+                              KiCad source
+                            </External>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -811,6 +868,32 @@ export default function Editor({
                 </div>
               ))}
               <div className="kicad-section">
+                <Suspense fallback={<Busy>Loading KiCad library index…</Busy>}>
+                  <KicadMatcher
+                    component={draft}
+                    busy={busy}
+                    setBusy={setBusy}
+                    onAdd={(result) => {
+                      const existing = new Set([
+                        ...draft.attachmentIds,
+                        ...pending.map((f) => f.id),
+                      ]);
+                      setPending((p) => [...p, ...result.files.filter((f) => !existing.has(f.id))]);
+                      setRemovedImages((ids) =>
+                        ids.filter((id) => !result.files.some((f) => f.id === id)),
+                      );
+                      setDraft((d) => ({
+                        ...d,
+                        kicad: {
+                          ...d.kicad,
+                          footprint: result.footprint,
+                          symbol: result.symbol || d.kicad?.symbol || '',
+                          matches: mergeCadMatches(d, result.matches),
+                        },
+                      }));
+                    }}
+                  />
+                </Suspense>
                 <div className="eyebrow">KICAD LIBRARY REFERENCES</div>
                 <div className="form-grid">
                   <Field
@@ -829,6 +912,7 @@ export default function Editor({
                   </Field>
                   <Field label="Footprint">
                     <input
+                      disabled={busy}
                       value={draft.kicad?.footprint || ''}
                       onChange={(e) =>
                         patch({
@@ -851,23 +935,25 @@ export default function Editor({
                   </Field>
                 </div>
                 <p className="small muted">
-                  Fetches exact names from the official KiCad library mirrors. A successful download
-                  confirms the file exists; check pinout and dimensions. A matching 3D model may use
-                  a different name.
+                  Fetch a symbol by its library name below. Use the matching tool above to fetch a
+                  footprint and its referenced 3D models together. A download alone does not verify
+                  compatibility.
                 </p>
                 <div className="button-row">
-                  {resources.map((r) => (
-                    <button
-                      type="button"
-                      key={r.kind}
-                      className="button secondary small-button"
-                      disabled={busy}
-                      onClick={() => embed(r.url, r.kind, r.name, r.symbol)}
-                    >
-                      <Download size={14} />
-                      Fetch {r.kind.toLowerCase()}
-                    </button>
-                  ))}
+                  {resources
+                    .filter((r) => r.kind === 'Symbol')
+                    .map((r) => (
+                      <button
+                        type="button"
+                        key={r.kind}
+                        className="button secondary small-button"
+                        disabled={busy}
+                        onClick={() => embed(r.url, r.kind, r.name, r.symbol)}
+                      >
+                        <Download size={14} />
+                        Fetch {r.kind.toLowerCase()}
+                      </button>
+                    ))}
                 </div>
                 <External url="https://www.kicad.org/libraries/download/">
                   Browse official libraries
