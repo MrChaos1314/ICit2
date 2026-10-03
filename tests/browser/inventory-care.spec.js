@@ -90,6 +90,61 @@ test('old orders can be registered without adding stock', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('Registered without changing stock');
 });
 
+test('a mistaken import-history record can be removed without changing stock, then the same preview can be imported again', async ({
+  page,
+}) => {
+  await create(page);
+  await preview(page);
+  await page.getByRole('button', { name: 'Import selected parts', exact: true }).click();
+  await expect(row(page, 'Part A')).toContainText('5 pcs');
+  await preview(page, order, 'same-purchase.csv');
+  await expect(page.getByLabel('Select row 2', { exact: true })).toBeDisabled();
+  await page.getByLabel('Row 2 name', { exact: true }).fill('Reviewed Part A');
+  await page.getByRole('button', { name: 'Review matching history', exact: true }).click();
+  await expect(page.getByText('Matches the current spreadsheet', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove from history', exact: true }).click();
+  await page.getByRole('button', { name: 'Keep record', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to spreadsheet', exact: true }).click();
+  await expect(page.getByLabel('Select row 2', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Review matching history', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove from history', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/import-history-removal-mobile.png', fullPage: true });
+  await expect(page.getByRole('group', { name: 'Confirm history removal' })).toContainText(
+    'Components and owned quantities stay as they are.',
+  );
+  await page.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  await expect(page.getByText('No imports recorded yet.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('Components and stock are unchanged.');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(row(page, 'Part A')).toContainText('5 pcs');
+  await expect(row(page, 'Part B')).toContainText('8 pcs');
+  await page.getByRole('button', { name: 'Back to spreadsheet', exact: true }).click();
+  await expect(page.getByLabel('Row 2 name', { exact: true })).toHaveValue('Reviewed Part A');
+  await expect(page.getByLabel('Select row 2', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('Select row 3', { exact: true })).toBeChecked();
+  await expect(page.getByText('Previously imported order or file.', { exact: true })).toHaveCount(
+    0,
+  );
+  await page
+    .getByRole('combobox', { name: 'When a part already exists', exact: true })
+    .selectOption('add-stock');
+  await expect(
+    page.getByRole('button', { name: 'Import selected parts', exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel(/I checked these matching parts belong to a new purchase/).check();
+  await page.getByRole('button', { name: 'Import selected parts', exact: true }).click();
+  await expect(row(page, 'Part A')).toContainText('10 pcs');
+  await expect(row(page, 'Part B')).toContainText('16 pcs');
+  await page.context().setOffline(true);
+  await reopen(page);
+  await preview(page);
+  await expect(page.getByLabel('Select row 2', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Import history', exact: true }).click();
+  await expect(page.locator('.import-receipt')).toHaveCount(1);
+  await expect(page.locator('.import-receipt')).toContainText('same-purchase.csv');
+});
+
 test('physical count checklist persists confidence, supports estimates, and returns overdue or changed stock for review', async ({
   page,
 }) => {

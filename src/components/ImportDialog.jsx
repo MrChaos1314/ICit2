@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Upload, FileSpreadsheet, Link, Check, Download } from 'lucide-react';
+import { Upload, FileSpreadsheet, Link, Check, Download, Trash2 } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
 import { IMPORT_FIELDS, readWorkbook, mapImportRows, duplicateOf } from '../lib/importers';
 import { fetchCategoryFor, fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
@@ -8,15 +8,25 @@ import { readFile, download } from '../lib/storage';
 import { CATEGORIES, validateComponent } from '../lib/model';
 import { importIdentity, inspectImport, detectedOrder } from '../lib/import-history';
 
-export default function ImportDialog({ existing, history, onImport, onDraft, onClose }) {
+export default function ImportDialog({
+  existing,
+  history,
+  onImport,
+  onRemoveHistory,
+  onDraft,
+  onClose,
+}) {
   const [identity, setIdentity] = useState(null),
     [orderReference, setOrderReference] = useState(''),
     [differentOrder, setDifferentOrder] = useState(false),
     [acknowledgeExisting, setAcknowledgeExisting] = useState(false);
+  const [removingHistory, setRemovingHistory] = useState(null),
+    [historyMessage, setHistoryMessage] = useState('');
   const check = useMemo(
     () => inspectImport(identity, orderReference, history, differentOrder),
     [identity, orderReference, history, differentOrder],
   );
+  const matchingHistory = new Set(check.receipts.map((r) => r.id));
   const processed = (row, index) =>
     check.used.has(identity?.keys[index]) ||
     check.usedRowNumbers.has(row.rowNumber) ||
@@ -55,6 +65,24 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
     [error, setError] = useState('');
   const [fetchProgress, setFetchProgress] = useState(''),
     [fetchingCategories, setFetchingCategories] = useState(false);
+  const removeHistory = async (receipt) => {
+    setBusy(true);
+    setError('');
+    setHistoryMessage('');
+    try {
+      await onRemoveHistory(receipt.id);
+      setRemovingHistory(null);
+      setAcknowledgeExisting(false);
+      setDifferentOrder(false);
+      setHistoryMessage(
+        `Removed “${receipt.orderReference || receipt.filename}” from import history. Components and stock are unchanged.`,
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const cancelFetch = useRef(false);
   useEffect(
     () => () => {
@@ -227,6 +255,7 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
           </div>
         )}
         {!fetchingCategories && <Notice>{fetchProgress}</Notice>}
+        <Notice>{historyMessage}</Notice>
         {tab === 'Spreadsheet' ? (
           <fieldset className="import-fields" disabled={busy}>
             <label className="dropzone">
@@ -375,6 +404,14 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
                           )
                           .join(', ')}
                         .
+                        <div className="button-row top-space">
+                          <button
+                            className="button secondary"
+                            onClick={() => setTab('Import history')}
+                          >
+                            Review matching history
+                          </button>
+                        </div>
                       </Notice>
                     )}
                     {check.similar.length > 0 && (
@@ -651,12 +688,24 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
               imports are unknown until you register their files. Sync the latest inventory before
               importing an order on another device.
             </Notice>
+            <p className="small muted">
+              If a record is blocking a purchase incorrectly, remove it from history. This leaves
+              your components and stock unchanged and lets you review that purchase again. Other
+              matching records still apply.
+            </p>
             {!history.length && <p>No imports recorded yet.</p>}
             {[...history]
-              .sort((a, b) => b.importedAt.localeCompare(a.importedAt))
+              .sort(
+                (a, b) =>
+                  Number(matchingHistory.has(b.id)) - Number(matchingHistory.has(a.id)) ||
+                  b.importedAt.localeCompare(a.importedAt),
+              )
               .map((r) => (
                 <article className="import-receipt" key={r.id}>
                   <strong>{r.orderReference || r.filename}</strong>
+                  {matchingHistory.has(r.id) && (
+                    <p className="import-history-match">Matches the current spreadsheet</p>
+                  )}
                   <p>
                     {r.supplier} · {r.filename} · {r.sheet}
                   </p>
@@ -666,6 +715,46 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
                       ? 'Registered without changing stock'
                       : `${r.recordCount} component records imported`}
                   </small>
+                  {removingHistory === r.id ? (
+                    <div
+                      className="import-history-confirm"
+                      role="group"
+                      aria-label="Confirm history removal"
+                    >
+                      <p>
+                        Remove this import record? Components and owned quantities stay as they are.
+                        Importing these rows again can add their quantities a second time.
+                      </p>
+                      <div className="button-row">
+                        <button
+                          className="button secondary"
+                          disabled={busy}
+                          onClick={() => setRemovingHistory(null)}
+                        >
+                          Keep record
+                        </button>
+                        <button
+                          className="button danger"
+                          disabled={busy}
+                          onClick={() => removeHistory(r)}
+                        >
+                          <Trash2 size={16} />
+                          Confirm removal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="button-row top-space">
+                      <button
+                        className="button secondary"
+                        disabled={busy}
+                        onClick={() => setRemovingHistory(r.id)}
+                      >
+                        <Trash2 size={16} />
+                        Remove from history
+                      </button>
+                    </div>
+                  )}
                 </article>
               ))}
           </>
@@ -673,6 +762,15 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
         <Notice error>{error}</Notice>
       </div>
       <footer className="modal-footer">
+        {tab === 'Import history' && rows && (
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={() => setTab('Spreadsheet')}
+          >
+            Back to spreadsheet
+          </button>
+        )}
         <span className="spacer" />
         <button className="button secondary" disabled={busy} onClick={onClose}>
           Cancel

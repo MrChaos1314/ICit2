@@ -156,6 +156,13 @@ export function validateImportReceipt(r) {
     throw new Error('Invalid import history record.');
   return r;
 }
+export function removeImportHistory(db, id) {
+  const receipt = db.records('import', true).find((r) => r.id === id);
+  if (!receipt) throw new Error('Import history record not found.');
+  // Keep the deletion revision so merging an older vault cannot restore this blocker.
+  // Components and their stock belong to separate records and are left untouched.
+  return receipt.deleted ? receipt : db.remove(receipt);
+}
 export function applyInventoryImport(
   db,
   {

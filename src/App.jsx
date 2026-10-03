@@ -51,7 +51,7 @@ import { seal } from './lib/crypto';
 import { cacheSet, download } from './lib/storage';
 import { searchComponents } from './lib/search';
 import { checkCount, countStatus } from './lib/counting';
-import { applyInventoryImport } from './lib/import-history';
+import { applyInventoryImport, removeImportHistory } from './lib/import-history';
 import { applyDuplicateMerge } from './lib/duplicates';
 import CountDialog from './components/CountDialog';
 import DuplicateDialog from './components/DuplicateDialog';
@@ -1038,6 +1038,10 @@ export default function App() {
         <ImportDialog
           existing={components}
           history={vault.db.records('import')}
+          onRemoveHistory={async (id) => {
+            removeImportHistory(vault.db, id);
+            await changed();
+          }}
           onClose={closeModal}
           onDraft={(c, message, files = []) => {
             setEditing(c);

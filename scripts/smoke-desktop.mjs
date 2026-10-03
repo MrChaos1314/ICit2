@@ -263,6 +263,26 @@ try {
   );
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 2);
   assert.deepEqual(errors, []);
+  await page.getByRole('button', { name: 'Review matching history', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove from history', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  await page.getByText('No imports recorded yet.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Back to spreadsheet', exact: true }).click();
+  assert.equal(await page.getByLabel('Select row 2', { exact: true }).isEnabled(), true);
+  assert.equal(await page.getByLabel('Select row 2', { exact: true }).isChecked(), true);
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory', exact: true }).click();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit Desktop order A', exact: true }) })
+    .getByText('3 pcs', { exact: true })
+    .waitFor();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: 'Import history', exact: true }).click();
+  await page.getByText('No imports recorded yet.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
   await page.getByRole('button', { name: /^Files & CAD/ }).click();
@@ -381,7 +401,7 @@ try {
   assert.equal((await app.evaluate(() => global.__cadRequests)).length, 2);
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened, KiCad footprint/model bundle with persistent match labels and combined storage locking.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, import-history removal without stock changes, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened, KiCad footprint/model bundle with persistent match labels and combined storage locking.',
   );
 } finally {
   await app?.close();

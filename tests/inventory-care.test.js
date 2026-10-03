@@ -19,6 +19,7 @@ import {
   applyInventoryImport,
   inspectImport,
   detectedOrder,
+  removeImportHistory,
 } from '../src/lib/import-history';
 import { checkCount, countStatus } from '../src/lib/counting';
 import { duplicateGroups, planDuplicateMerge, applyDuplicateMerge } from '../src/lib/duplicates';
@@ -115,6 +116,74 @@ describe('bulk owned-stock changes', () => {
 });
 
 describe('file and order import history', () => {
+  it('forgets a receipt without touching stock, persists removal, and allows a reviewed reimport', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    const { receipt } = applyInventoryImport(db, req);
+    const components = db.records('component');
+    const deleted = removeImportHistory(db, receipt.id);
+    expect(deleted.deleted).toBe(true);
+    expect(deleted.ancestors).toContain(receipt.revision);
+    expect(removeImportHistory(db, receipt.id)).toEqual(deleted);
+    expect(db.records('component')).toEqual(components);
+    const reopened = await openDatabase(db.export());
+    expect(reopened.records('import')).toEqual([]);
+    expect(inspectImport(req.identity, '', reopened.records('import', true)).used.size).toBe(0);
+    expect(() => applyInventoryImport(reopened, { ...req, acknowledgeExisting: false })).toThrow(
+      'new purchase',
+    );
+    expect(reopened.records('component')).toEqual(components);
+    const repeated = applyInventoryImport(reopened, req);
+    expect(repeated.receipt.id).not.toBe(receipt.id);
+    expect(reopened.records('component').map((c) => c.stock.count)).toEqual([20, 40]);
+    expect(() => applyInventoryImport(reopened, req)).toThrow('already imported');
+    expect(reopened.records('import')).toHaveLength(1);
+    db.close();
+    reopened.close();
+  });
+  it('syncs receipt removal and does not restore it when merging an older inventory', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    req.rows.forEach((r) => db.put(r.component));
+    const { receipt } = applyInventoryImport(db, { ...req, registerOnly: true });
+    const older = await openDatabase(db.export()),
+      components = db.records('component');
+    removeImportHistory(db, receipt.id);
+    expect(mergePlan(db.records(undefined, true), older.records(undefined, true))).toMatchObject({
+      updates: [],
+      conflicts: [],
+    });
+    const plan = mergePlan(older.records(undefined, true), db.records(undefined, true));
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.updates).toHaveLength(1);
+    plan.updates.forEach((r) => older.put(r, true));
+    expect(older.records('import')).toEqual([]);
+    expect(older.records('component')).toEqual(components);
+    applyInventoryImport(older, req);
+    expect(older.records('component').map((c) => c.stock.count)).toEqual([20, 40]);
+    db.close();
+    older.close();
+  });
+  it('removes only the chosen partial receipt and refuses component or unknown IDs', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    req.rows[1].selected = false;
+    const first = applyInventoryImport(db, req).receipt;
+    req.rows[1].selected = true;
+    const second = applyInventoryImport(db, req).receipt;
+    const components = db.records('component');
+    expect(() => removeImportHistory(db, components[0].id)).toThrow('not found');
+    expect(() => removeImportHistory(db, 'missing')).toThrow('not found');
+    removeImportHistory(db, first.id);
+    expect(db.records('component')).toEqual(components);
+    const check = inspectImport(req.identity, '', db.records('import'));
+    expect(check.receipts).toEqual([second]);
+    expect(check.used.has(req.identity.keys[0])).toBe(false);
+    expect(check.used.has(req.identity.keys[1])).toBe(true);
+    applyInventoryImport(db, req);
+    expect(db.records('component').map((c) => c.stock.count)).toEqual([20, 20]);
+    db.close();
+  });
   it('does not add a purchase to an arbitrary record when several existing parts match', async () => {
     const db = await openDatabase(),
       req = await request();

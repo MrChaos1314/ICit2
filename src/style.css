@@ -2664,6 +2664,16 @@ small {
 .import-receipt p {
   margin: 9px 0;
 }
+.import-history-match {
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.import-history-confirm {
+  margin-top: 14px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
 .count-list {
   display: grid;
   gap: 14px;
