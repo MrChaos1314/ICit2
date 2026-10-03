@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { newComponent, CATEGORIES, LEVELS, safeUrl } from './model';
 import { inferCategory } from './categories';
+import { PROVIDERS, cachedSupplier } from './supplier-refresh';
 
 export const IMPORT_FIELDS = {
   name: 'Name',
@@ -250,6 +251,17 @@ export function exportWorkbook(components, format = 'xlsx') {
         Notes: c.notes,
         'KiCad Symbol': c.kicad?.symbol || '',
         'KiCad Footprint': c.kicad?.footprint || '',
+        ...Object.fromEntries(
+          PROVIDERS.flatMap((provider) => {
+            const data = cachedSupplier(c, provider);
+            return [
+              [`${provider} Availability`, data?.availability || ''],
+              [`${provider} Available Quantity`, data?.quantity ?? ''],
+              [`${provider} Checked At`, data?.checkedAt || ''],
+              [`${provider} Refresh Error`, data?.error || ''],
+            ];
+          }),
+        ),
       }).map(([k, v]) => [k, safe(v)]),
     ),
   );

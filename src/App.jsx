@@ -27,6 +27,7 @@ import {
   Minus,
   ExternalLink,
   ClipboardList,
+  RefreshCw,
 } from 'lucide-react';
 import Gate from './components/Gate';
 import Editor from './components/Editor';
@@ -34,6 +35,10 @@ import ImportDialog from './components/ImportDialog';
 import TransferDialog from './components/TransferDialog';
 import BomDialog from './components/BomDialog';
 import { applyBomBuild } from './lib/bom';
+import { useSupplierRefresh } from './lib/useSupplierRefresh';
+import { cachedSupplier } from './lib/supplier-refresh';
+import SupplierDialog from './components/SupplierDialog';
+import SupplierData from './components/SupplierData';
 import { Brand, Modal, Notice, External } from './components/common';
 import { CATEGORIES, BUILTIN_PRESETS, newComponent, isLow, stockLabel } from './lib/model';
 import { seal } from './lib/crypto';
@@ -144,6 +149,7 @@ export default function App() {
     setVersion((v) => v + 1);
     await persist();
   };
+  const supplierRefresh = useSupplierRefresh(vault, active, changed);
   const closeModal = useCallback(() => {
     setModal(null);
     setEditing(null);
@@ -180,6 +186,7 @@ export default function App() {
   const lock = async (options = {}) => {
     if (locking.current || !active.current) return;
     locking.current = true;
+    supplierRefresh.cancel();
     try {
       await queue.current.catch(() => {});
       if (dirty.current) await persist();
@@ -455,6 +462,10 @@ export default function App() {
               </p>
             </div>
             <div className="button-row">
+              <button className="button secondary" onClick={() => setModal('suppliers')}>
+                <RefreshCw size={16} className={supplierRefresh.running ? 'spin' : ''} />
+                {supplierRefresh.running ? 'Refreshing suppliers…' : 'Supplier updates'}
+              </button>
               <button className="button secondary" onClick={() => setModal('import')}>
                 <Upload size={16} />
                 Import
@@ -661,6 +672,12 @@ export default function App() {
                                 )}
                               </span>
                             </button>
+                            {cachedSupplier(c, supplierRefresh.preferences.provider) && (
+                              <SupplierData
+                                data={cachedSupplier(c, supplierRefresh.preferences.provider)}
+                                compact
+                              />
+                            )}
                           </td>
                           <td>
                             <span className="category-text">{c.category}</span>
@@ -785,12 +802,15 @@ export default function App() {
           initial={editing}
           db={vault.db}
           presets={presets}
+          supplierRefresh={supplierRefresh}
           onClose={closeModal}
           onSave={async (c, files) => {
             vault.db.transaction(() => {
+              const current = vault.db.records('component').find((record) => record.id === c.id);
               const ids = files.map((f) => vault.db.attach(f));
               vault.db.put({
                 ...c,
+                supplierData: { ...c.supplierData, ...current?.supplierData },
                 tags: c.tags.map((t) => t.trim()).filter(Boolean),
                 attachmentIds: [...c.attachmentIds, ...ids],
               });
@@ -830,6 +850,14 @@ export default function App() {
             await changed();
             setNotice(`${records.length} component records imported.`);
           }}
+        />
+      )}
+      {modal === 'suppliers' && (
+        <SupplierDialog
+          components={components}
+          refreshState={supplierRefresh}
+          onClose={closeModal}
+          onEdit={edit}
         />
       )}
       {modal === 'bom' && (

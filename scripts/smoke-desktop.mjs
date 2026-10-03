@@ -24,6 +24,14 @@ try {
   await page.waitForLoadState('domcontentloaded');
   assert.equal(await page.evaluate(() => typeof process), 'undefined');
   assert.equal(await page.evaluate(() => !!window.icitDesktop && !!crypto.subtle), true);
+  await app.evaluate(({ ipcMain }) => {
+    global.__icitSupplierRequests = 0;
+    ipcMain.removeHandler('supplier:fetch');
+    ipcMain.handle('supplier:fetch', () => {
+      global.__icitSupplierRequests++;
+      return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","category":"Microcontrollers","offers":{"availability":"https://schema.org/InStock","inventoryLevel":99}}</script>';
+    });
+  });
   await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
   await page.getByLabel('Choose a password', { exact: true }).fill('desktop-test-passphrase');
   await page.getByLabel('Confirm password', { exact: true }).fill('desktop-test-passphrase');
@@ -68,13 +76,11 @@ try {
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const beforeBuild = await readFile(copy);
   await page.getByRole('button', { name: 'Project BOMs', exact: true }).click();
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'desktop-bom.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('Reference,MPN,Quantity\n"U1,U2",RP2040,2'),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'desktop-bom.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Reference,MPN,Quantity\n"U1,U2",RP2040,2'),
+  });
   await page.getByRole('button', { name: 'Match inventory' }).click();
   await page.getByRole('button', { name: 'Preview deduction' }).click();
   await page.getByRole('button', { name: 'Apply stock deduction' }).click();
@@ -95,9 +101,40 @@ try {
   await page.getByRole('button', { name: 'Project BOMs', exact: true }).click();
   await page.getByRole('button', { name: 'Build history', exact: true }).click();
   await page.getByRole('button', { name: 'View receipt', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Supplier', exact: true }).selectOption('LCSC');
+  await page.getByLabel('Supplier part number', { exact: true }).fill('C2040');
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 0);
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  assert.equal(
+    await page.getByLabel('Refresh once when I open an inventory on this device').isChecked(),
+    false,
+  );
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  await page.getByText(/Refresh finished. 1 updated/).waitFor();
+  assert.equal(
+    await page
+      .getByLabel('Supplier data for RP2040', { exact: true })
+      .textContent()
+      .then((t) => t.includes('99 available') && t.includes('You own: 12 pcs')),
+    true,
+  );
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory' }).click();
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await page
+    .getByLabel('Supplier data for RP2040', { exact: true })
+    .getByText('LCSC · In stock · 99 available', { exact: true })
+    .waitFor();
+  assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 1);
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, export recovery copy, BOM deduction and receipt, lock and reopen.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, supplier refresh off by default, separate cached availability, lock and reopen.',
   );
 } finally {
   await app?.close();

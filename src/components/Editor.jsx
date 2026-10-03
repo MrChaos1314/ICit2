@@ -10,6 +10,7 @@ import {
   BookmarkPlus,
   Check,
   Link as LinkIcon,
+  RefreshCw,
 } from 'lucide-react';
 import { Modal, Field, Notice, Busy, External } from './common';
 import {
@@ -22,9 +23,20 @@ import {
   validateComponent,
 } from '../lib/model';
 import { readFile, download } from '../lib/storage';
-import { fetchAsset, kicadResources } from '../lib/suppliers';
+import { fetchAsset, kicadResources, supplierFor } from '../lib/suppliers';
+import { PROVIDERS, cachedSupplier } from '../lib/supplier-refresh';
+import SupplierData from './SupplierData';
 
-export default function Editor({ initial, db, presets, onSave, onClose, onDelete, onPreset }) {
+export default function Editor({
+  initial,
+  db,
+  presets,
+  onSave,
+  onClose,
+  onDelete,
+  onPreset,
+  supplierRefresh,
+}) {
   const [draft, setDraft] = useState(() => structuredClone(initial));
   const [tab, setTab] = useState('Details'),
     [pending, setPending] = useState([]),
@@ -33,6 +45,21 @@ export default function Editor({ initial, db, presets, onSave, onClose, onDelete
     [notice, setNotice] = useState('');
   const [presetName, setPresetName] = useState(''),
     [attachmentKind, setAttachmentKind] = useState('Datasheet');
+  const [dataProvider, setDataProvider] = useState(
+    PROVIDERS.includes(initial.supplier) ? initial.supplier : 'LCSC',
+  );
+  const latest = db.records('component').find((c) => c.id === initial.id);
+  const supplierData = cachedSupplier(
+    { ...draft, supplierData: { ...draft.supplierData, ...latest?.supplierData } },
+    dataProvider,
+  );
+  const productLink = draft.links.find(
+    (l) =>
+      l.kind === 'Product' &&
+      (supplierFor(l.url) === draft.supplier ||
+        l.label === draft.supplier ||
+        l.label === `${draft.supplier} product`),
+  );
   const patch = (value) => setDraft((d) => ({ ...d, ...value }));
   const patchStock = (value) => setDraft((d) => ({ ...d, stock: { ...d.stock, ...value } }));
   const allPresets = [...BUILTIN_PRESETS, ...presets];
@@ -128,7 +155,7 @@ export default function Editor({ initial, db, presets, onSave, onClose, onDelete
     >
       <form onSubmit={submit} className="editor-form">
         <nav className="tabs" aria-label="Component sections">
-          {['Details', 'Stock', 'Attributes', 'Files & CAD', 'Notes'].map((t) => (
+          {['Details', 'Stock', 'Supplier', 'Attributes', 'Files & CAD', 'Notes'].map((t) => (
             <button
               key={t}
               type="button"
@@ -246,6 +273,30 @@ export default function Editor({ initial, db, presets, onSave, onClose, onDelete
                     onChange={(e) => patch({ description: e.target.value })}
                   />
                 </Field>
+                {PROVIDERS.includes(draft.supplier) && (
+                  <Field
+                    label="Supplier product URL"
+                    className="span-2"
+                    help="LCSC can use its C-number directly. Mouser and DigiKey need a product page link; other providers' links remain in Files & CAD."
+                  >
+                    <input
+                      type="url"
+                      value={productLink?.url || ''}
+                      placeholder={`https://www.${draft.supplier.toLowerCase()}.com/…`}
+                      onChange={(e) => {
+                        const links = draft.links.filter((l) => l.id !== productLink?.id);
+                        if (e.target.value)
+                          links.push({
+                            id: productLink?.id || crypto.randomUUID(),
+                            kind: 'Product',
+                            label: draft.supplier,
+                            url: e.target.value,
+                          });
+                        patch({ links });
+                      }}
+                    />
+                  </Field>
+                )}
                 <Field label="Tags (comma separated)" className="span-2">
                   <input
                     value={draft.tags.join(', ')}
@@ -329,6 +380,84 @@ export default function Editor({ initial, db, presets, onSave, onClose, onDelete
                 “Empty”, “A few”, and “Low” appear under Needs restock. Approximate levels are never
                 added to exact totals.
               </Notice>
+            </>
+          )}
+          {tab === 'Supplier' && (
+            <>
+              <div className="supplier-controls">
+                <Field label="Supplier data provider">
+                  <select value={dataProvider} onChange={(e) => setDataProvider(e.target.value)}>
+                    {PROVIDERS.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </Field>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!initial.revision || supplierRefresh?.running}
+                  onClick={() => supplierRefresh.refresh([initial.id], dataProvider)}
+                >
+                  <RefreshCw size={16} />
+                  Refresh supplier data
+                </button>
+              </div>
+              <p className="small muted top-space">
+                Refresh uses saved part numbers and links. Save any changes before refreshing.
+                Supplier stock is separate from your owned stock.
+              </p>
+              <section className="supplier-detail">
+                <SupplierData data={supplierData} />
+              </section>
+              {supplierData?.product && (
+                <>
+                  <h3>Latest fetched details</h3>
+                  <dl className="supplier-specs">
+                    {['name', 'mpn', 'manufacturer', 'category', 'package', 'description'].map(
+                      (field) => (
+                        <div key={field}>
+                          <dt>{field === 'mpn' ? 'MPN' : field}</dt>
+                          <dd>{supplierData.product[field] || 'Not reported'}</dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
+                  <p className="small muted top-space">
+                    Use these details to replace the listed descriptive fields and matching
+                    attributes, and add fetched links. You can edit them before saving.
+                  </p>
+                  <button
+                    type="button"
+                    className="button secondary top-space"
+                    disabled={!!supplierData.error}
+                    onClick={() => {
+                      const p = supplierData.product,
+                        attrs = new Map(draft.attributes.map((a) => [a.name.toLowerCase(), a]));
+                      p.attributes?.forEach((a) => attrs.set(a.name.toLowerCase(), a));
+                      patch({
+                        ...Object.fromEntries(
+                          ['name', 'manufacturer', 'package', 'description']
+                            .filter((k) => p[k])
+                            .map((k) => [k, p[k]]),
+                        ),
+                        ...(p.category !== 'Other' ? { category: p.category } : {}),
+                        attributes: [...attrs.values()],
+                        links: [
+                          ...draft.links,
+                          ...(p.links || []).filter(
+                            (l) => !draft.links.some((current) => current.url === l.url),
+                          ),
+                        ],
+                      });
+                      setNotice(
+                        'Fetched details applied to this draft. Review and save your changes.',
+                      );
+                    }}
+                  >
+                    Use fetched details in this draft
+                  </button>
+                </>
+              )}
             </>
           )}
           {tab === 'Attributes' && (

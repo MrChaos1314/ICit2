@@ -29,6 +29,8 @@ CREATE TABLE attachments (
 
 ICit2 0.2 extends the record kinds without changing the SQLite tables or encryption envelope. It can open 0.1 inventories. ICit2 0.1 rejects files containing project/build records; update every device before sharing a BOM-enabled vault.
 
+ICit2 0.3 adds an optional `supplierData` map to component records, keyed by LCSC/Mouser/DigiKey. Each snapshot contains source identity, availability, nullable available quantity, latest successful check time, latest attempt/error, and extracted product details. A failed refresh retains the previous successful snapshot. Supplier quantities are independent of the component's owned `stock`. Snapshots are encrypted and merged with their component; refresh-on-open preferences are stored only in device localStorage and default off.
+
 Each record has a UUID, a unique revision UUID, an `ancestors` array, and creation/update timestamps. Updates include the previous revision and its ancestors. Timestamps are display metadata, not merge ordering. Deletion writes a tombstone with the same ID and new ancestry. Records with identical revisions are unchanged; ancestor relationships permit automatic updates; unrelated branches create a conflict. Resolving a conflict records both histories as ancestors so the same conflict does not recur on the next merge. Merge requires the same inventory UUID.
 
 Ancestry and unused attachments are deliberately retained in version 1. Concurrent additions with different record IDs are not automatically coalesced, even when part numbers match. Spreadsheet duplicate handling is separate from revision merging.

@@ -1,5 +1,6 @@
 import { newComponent, safeUrl, ATTRIBUTE_HELP } from './model';
 import { inferCategory } from './categories';
+import { extractSupplierStock } from './supplier-stock';
 export function supplierFor(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -206,6 +207,32 @@ export function parseSupplierHTML(html, url) {
       `${supplier} returned a verification page. Open the link in your browser, save the product page as HTML, and import it here.`,
     );
   c.name ||= c.mpn || c.supplierPart;
+  const stock = extractSupplierStock(product, properties, doc);
+  const checkedAt = new Date().toISOString();
+  c.supplierData = {
+    [supplier]: {
+      provider: supplier,
+      url,
+      partNumber: c.supplierPart,
+      ...stock,
+      checkedAt,
+      attemptedAt: checkedAt,
+      error: '',
+      product: Object.fromEntries(
+        [
+          'name',
+          'mpn',
+          'manufacturer',
+          'supplierPart',
+          'category',
+          'package',
+          'description',
+          'attributes',
+          'links',
+        ].map((key) => [key, c[key]]),
+      ),
+    },
+  };
   return {
     component: c,
     warnings: [
@@ -222,11 +249,21 @@ export function parseSupplierHTML(html, url) {
     ],
   };
 }
-export async function fetchSupplier(url) {
+export async function fetchSupplier(url, { signal } = {}) {
   if (!supplierFor(url)) throw new Error('Use an LCSC, Mouser, or DigiKey product link.');
-  if (window.icitDesktop) return parseSupplierHTML(await window.icitDesktop.fetchProduct(url), url);
+  signal?.throwIfAborted();
+  if (window.icitDesktop) {
+    const html = await window.icitDesktop.fetchProduct(url);
+    signal?.throwIfAborted();
+    return parseSupplierHTML(html, url);
+  }
   try {
-    const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(20000) });
+    const timeout = AbortSignal.timeout(20000);
+    const response = await fetch(url, {
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return parseSupplierHTML(await response.text(), url);
   } catch (e) {
