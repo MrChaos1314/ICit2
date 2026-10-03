@@ -3,7 +3,14 @@ import { External } from './common';
 import { supplierWarning } from '../lib/warnings';
 import WarningControls from './WarningControls';
 
-export default function SupplierData({ data, compact = false, resolutions, onResolve, today }) {
+export default function SupplierData({
+  data,
+  compact = false,
+  resolutions,
+  onResolve,
+  today,
+  imagePending = false,
+}) {
   if (!data) return <span className="small muted">Not checked</span>;
   return (
     <div className={`supplier-data ${compact ? 'compact' : ''}`}>
@@ -26,6 +33,14 @@ export default function SupplierData({ data, compact = false, resolutions, onRes
       />
       {!compact && (
         <>
+          {data.image?.attachmentId && (
+            <small>
+              {imagePending ? 'Product image ready to save' : 'Product image saved offline'}
+              {data.image.status !== 'downloaded' ? ' · previous image kept' : ''}
+            </small>
+          )}
+          {data.image?.status === 'missing' && <small>No product image found on this page.</small>}
+          {data.image?.url && <External url={data.image.url}>Open supplier image</External>}
           {data.attemptedAt && data.error && (
             <small>Last attempt {new Date(data.attemptedAt).toLocaleString()}</small>
           )}

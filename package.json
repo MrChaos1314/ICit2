@@ -1,6 +1,6 @@
 {
   "name": "icit2",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Your components. One encrypted file. An offline electronics inventory.",
   "type": "module",

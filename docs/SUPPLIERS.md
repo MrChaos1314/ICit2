@@ -22,6 +22,14 @@ Refresh applies a recognized supplier category to the library immediately, inclu
 
 Choosing a category in the editor/import preview, applying a preset, or importing an explicit library category marks it as manual; refresh preserves it, even if it is Other. **Use fetched details in this draft** explicitly adopts the supplier category again. Older inventories lack category-source tracking, so their categories are eligible for refresh until chosen manually in this version. Supplier taxonomy attributes still update even when the library category is manual.
 
+## Product images
+
+Product-link imports, saved-HTML imports, and supplier refresh download the primary image exposed in product metadata. JSON-LD image strings/objects, product microdata, Open Graph, and Twitter image metadata are supported. Explicit missing-image placeholders are ignored. The spreadsheet's **Fetch categories** action remains category-only; after importing, use **Supplier updates → Refresh all** to retrieve images.
+
+The image is embedded inside the encrypted `.icit` file. Library thumbnails and **Files & CAD** previews use these local bytes, with no requests just for viewing a component or reopening the inventory. URL-import images remain pending until **Save component**, and can be removed from the draft. Manual photos are kept and preferred as thumbnails, including photos added after a supplier image. Later refreshes replace that provider's downloaded image; identical bytes reuse the same attachment ID across refreshes and components. Removed/replaced bytes remain in the vault for merge compatibility, as with other attachments.
+
+PNG, JPEG, WebP, GIF, and AVIF are supported, up to 20 MB per image. Downloads are checked by signature and decoded before saving in the app; HTML access-denied pages are rejected. Images use the same HTTPS download restrictions as other files. Browser CORS rules and supplier/CDN protection may block them; the desktop app or attaching a downloaded photo locally are alternatives. A missing or failed image never discards successful supplier stock/category data or an existing image. Image download errors participate in **Accept warning** and **Available later**. A future manual refresh tries again. The Supplier tab links to the image source.
+
 ## Accept or postpone warnings
 
 Supplier updates and the component's Supplier tab offer **Accept warning**, or **Expected availability date → Available later**, for unavailable/limited/unknown stock, an unreported quantity, and fetch errors. Supplier preferences save immediately. For your own low stock, open **component → Stock**, use the same controls, then **Save component**. Both exact counts and approximate low levels are supported. **Show warning again** clears an acknowledgment or future date.

@@ -26,12 +26,27 @@ try {
   assert.equal(await page.evaluate(() => !!window.icitDesktop && !!crypto.subtle), true);
   await app.evaluate(({ ipcMain }) => {
     global.__icitSupplierRequests = 0;
+    global.__icitImageRequests = 0;
+    ipcMain.removeHandler('asset:fetch');
+    ipcMain.handle('asset:fetch', () => {
+      global.__icitImageRequests++;
+      return {
+        name: 'component.png',
+        mime: 'image/png',
+        data: Array.from(
+          Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+            'base64',
+          ),
+        ),
+      };
+    });
     ipcMain.removeHandler('supplier:fetch');
     ipcMain.handle('supplier:fetch', () => {
       global.__icitSupplierRequests++;
       if (global.__icitSupplierUnavailable)
-        return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","category":"Microcontrollers","offers":{"availability":"https://schema.org/OutOfStock","inventoryLevel":0}}</script>';
-      return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","category":"Microcontrollers","offers":{"availability":"https://schema.org/InStock","inventoryLevel":99}}</script>';
+        return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","image":"https://cdn.example.com/component.png","category":"Microcontrollers","offers":{"availability":"https://schema.org/OutOfStock","inventoryLevel":0}}</script>';
+      return '<script type="application/ld+json">{"@type":"Product","name":"RP2040","mpn":"RP2040","sku":"C2040","image":"https://cdn.example.com/component.png","category":"Microcontrollers","offers":{"availability":"https://schema.org/InStock","inventoryLevel":99}}</script>';
     });
   });
   await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
@@ -109,6 +124,7 @@ try {
   await page.getByLabel('Supplier part number', { exact: true }).fill('C2040');
   await page.getByRole('button', { name: 'Save component', exact: true }).click();
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 0);
+  assert.equal(await app.evaluate(() => global.__icitImageRequests), 0);
   await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
   assert.equal(
     await page.getByLabel('Refresh once when I open an inventory on this device').isChecked(),
@@ -116,6 +132,14 @@ try {
   );
   await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
   await page.getByText(/Refresh finished. 1 updated/).waitFor();
+  await page
+    .getByLabel('Supplier data for RP2040', { exact: true })
+    .getByText('Product image saved offline', { exact: true })
+    .waitFor();
+  await page.waitForFunction(
+    () => document.querySelector('img[alt="Product image for RP2040"]')?.naturalWidth === 1,
+  );
+  assert.equal(await app.evaluate(() => global.__icitImageRequests), 1);
   assert.equal(
     await page
       .getByLabel('Supplier data for RP2040', { exact: true })
@@ -134,6 +158,10 @@ try {
     .getByText('LCSC · In stock · 99 available', { exact: true })
     .waitFor();
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 1);
+  await page.waitForFunction(
+    () => document.querySelector('img[alt="Product image for RP2040"]')?.naturalWidth === 1,
+  );
+  assert.equal(await app.evaluate(() => global.__icitImageRequests), 1);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
   await page.getByRole('button', { name: 'Stock', exact: true }).click();
@@ -177,13 +205,11 @@ try {
   const importCSV =
     'LCSC Part Number,MPN,Name,Quantity\nC888,DESKTOP-TEST,Desktop order A,3\nC888,DESKTOP-TEST,Desktop order copy,3';
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'desktop-order.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(importCSV),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'desktop-order.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(importCSV),
+  });
   await page.getByRole('button', { name: 'Preview import', exact: true }).click();
   await page
     .getByRole('combobox', { name: 'When a part already exists', exact: true })
@@ -220,13 +246,11 @@ try {
     0,
   );
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'renamed-desktop-order.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(importCSV),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'renamed-desktop-order.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(importCSV),
+  });
   await page.getByRole('button', { name: 'Preview import', exact: true }).click();
   await page.getByText('Previously imported order or file.', { exact: true }).waitFor();
   assert.equal(
@@ -236,7 +260,7 @@ try {
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 2);
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen.',
   );
 } finally {
   await app?.close();

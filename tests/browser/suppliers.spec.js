@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-const markup = (provider = 'LCSC', quantity = 2500) =>
-  `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Fetched MCU', mpn: 'TEST-MCU', sku: provider === 'LCSC' ? 'C111' : 'MOUSER-111', category: 'Embedded/Microcontrollers', offers: { availability: 'https://schema.org/InStock', inventoryLevel: quantity } })}</script>`;
+const markup = (provider = 'LCSC', quantity = 2500, image) =>
+  `<script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Fetched MCU', mpn: 'TEST-MCU', sku: provider === 'LCSC' ? 'C111' : 'MOUSER-111', category: 'Embedded/Microcontrollers', image, offers: { availability: 'https://schema.org/InStock', inventoryLevel: quantity } })}</script>`;
 async function createAndImport(page, category = 'Resistors') {
   await page.goto('/');
   await page.getByLabel('Vault username', { exact: true }).fill('supplier-user');
@@ -345,4 +345,134 @@ test('stopping a refresh prevents late responses from changing inventory, includ
   await expect(page.getByLabel('Supplier data for My MCU', { exact: true })).toContainText(
     'Not checked',
   );
+});
+
+const imageBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const imageURL = 'https://cdn.example.com/component.png';
+
+test('supplier pictures survive refreshes, editor saves, failures and offline reopening; manual photos stay preferred', async ({
+  page,
+  context,
+}) => {
+  let imageRequests = 0,
+    productRequests = 0,
+    fail = false;
+  await page.route('https://www.lcsc.com/**', async (route) => {
+    productRequests++;
+    await route.fulfill({
+      contentType: 'text/html',
+      headers: { 'access-control-allow-origin': '*' },
+      body: markup('LCSC', 2500, imageURL),
+    });
+  });
+  await page.route(imageURL, async (route) => {
+    imageRequests++;
+    await route.fulfill({
+      status: fail ? 403 : 200,
+      contentType: fail ? 'text/html' : 'application/octet-stream',
+      headers: { 'access-control-allow-origin': '*' },
+      body: fail ? 'Forbidden' : imageBytes,
+    });
+  });
+  await createAndImport(page);
+  expect(imageRequests).toBe(0);
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByRole('button', { name: 'Supplier', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh supplier data', exact: true }).click();
+  await expect(
+    page.getByRole('dialog').getByText('Product image saved offline', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await expect(page.locator('.attachment-preview')).toHaveCount(1);
+  await expect
+    .poll(() => page.locator('.attachment-preview').evaluate((img) => img.naturalWidth))
+    .toBe(1);
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  const thumb = page.getByRole('img', { name: 'Product image for My MCU', exact: true });
+  await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBe(1);
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'my-photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8DwH4QBEfcD/ePF9e8AAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBe(2);
+  await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  await expect(page.getByText(/Refresh finished. 1 updated/)).toBeVisible();
+  fail = true;
+  await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
+  const card = page.getByLabel('Supplier data for My MCU', { exact: true });
+  await expect(card).toContainText('Image download failed: Download failed (HTTP 403).');
+  await expect(card).toContainText('previous image kept');
+  await card.getByRole('button', { name: 'Accept warning', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await expect(page.locator('.attachment-preview')).toHaveCount(2);
+  await expect(page.getByText('my-photo.png', { exact: true })).toBeVisible();
+  const manual = page.getByRole('img', { name: 'my-photo.png', exact: true });
+  await expect.poll(() => manual.evaluate((img) => img.naturalWidth)).toBe(2);
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await unlock(page);
+  await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBe(2);
+  expect(imageRequests).toBe(3);
+  expect(productRequests).toBe(3);
+});
+
+test('product-link imports download a removable image into the editable draft before saving', async ({
+  page,
+}) => {
+  await createAndImport(page);
+  await page.route('https://www.digikey.com/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      headers: { 'access-control-allow-origin': '*' },
+      body: markup('DigiKey', 80, { contentUrl: imageURL }),
+    }),
+  );
+  await page.route(imageURL, (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: imageBytes,
+    }),
+  );
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: 'Supplier link', exact: true }).click();
+  await page
+    .getByLabel('Product page URL')
+    .fill('https://www.digikey.com/en/products/detail/test/MCU/123');
+  await page.getByRole('button', { name: 'Fetch editable draft', exact: true }).click();
+  await expect(page.getByLabel('Component name *', { exact: true })).toHaveValue('Fetched MCU');
+  await page.getByLabel('Component name *', { exact: true }).fill('Reviewed MCU');
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await expect(page.getByText(/Image · 0 KB · Pending save/)).toBeVisible();
+  await expect
+    .poll(() => page.locator('.attachment-preview').evaluate((img) => img.naturalWidth))
+    .toBe(1);
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await expect
+    .poll(() =>
+      page
+        .getByRole('img', { name: 'Product image for Reviewed MCU' })
+        .evaluate((img) => img.naturalWidth),
+    )
+    .toBe(1);
+  await page.getByRole('button', { name: 'Edit Reviewed MCU', exact: true }).click();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await page.getByRole('button', { name: /^Remove Product image / }).click();
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Product image for Reviewed MCU' })).toHaveCount(0);
 });

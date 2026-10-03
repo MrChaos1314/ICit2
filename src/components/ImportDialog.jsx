@@ -3,6 +3,7 @@ import { Upload, FileSpreadsheet, Link, Check, Download } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
 import { IMPORT_FIELDS, readWorkbook, mapImportRows, duplicateOf } from '../lib/importers';
 import { fetchCategoryFor, fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
+import { fetchSupplierImage } from '../lib/supplier-images';
 import { readFile, download } from '../lib/storage';
 import { CATEGORIES, validateComponent } from '../lib/model';
 import { importIdentity, inspectImport, detectedOrder } from '../lib/import-history';
@@ -180,7 +181,11 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
     setError('');
     try {
       const result = html ? parseSupplierHTML(html, url) : await fetchSupplier(url);
-      onDraft(result.component, result.warnings.join(' '));
+      const data = result.component.supplierData[result.component.supplier];
+      const { image, files } = await fetchSupplierImage(data);
+      data.image = image;
+      if (image.error) result.warnings.push(`Image download failed: ${image.error}`);
+      onDraft(result.component, result.warnings.join(' '), files);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -597,7 +602,7 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
               onClick={() => extract()}
             >
               {busy ? (
-                <Busy>Reading product page…</Busy>
+                <Busy>Fetching product and image…</Busy>
               ) : (
                 <>
                   <Link size={17} />
@@ -606,8 +611,9 @@ export default function ImportDialog({ existing, history, onImport, onDraft, onC
               )}
             </button>
             <Notice>
-              We extract public product metadata, specification tables, and file links when
-              available. Your owned quantity starts as Unknown.
+              We extract public product metadata, specification tables, and file links, and download
+              the product image when available. Review it under Files & CAD before saving. Your
+              owned quantity starts as Unknown.
             </Notice>
             <div className="fallback-box">
               <h3>Have a saved product page?</h3>

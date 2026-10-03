@@ -43,6 +43,11 @@ import { needsRestock, stockWarning, supplierWarning, resolveWarning } from './l
 import { useToday } from './lib/useToday';
 import WarningControls from './components/WarningControls';
 import { preserveRefreshedCategory } from './lib/categories';
+import {
+  imageFirst,
+  preserveRefreshedImages,
+  reconcileImageReferences,
+} from './lib/supplier-images';
 import { Brand, Modal, Notice, External } from './components/common';
 import { CATEGORIES, BUILTIN_PRESETS, newComponent, isLow, stockLabel } from './lib/model';
 import { seal } from './lib/crypto';
@@ -59,6 +64,8 @@ function Thumbnail({ component, db }) {
   useEffect(() => {
     const file = component.attachmentIds
       .map((id) => db.attachment(id))
+      .filter(Boolean)
+      .sort(imageFirst)
       .find((a) => a?.kind === 'Image' && /^image\/(png|jpeg|webp|gif|avif)$/.test(a.mime));
     if (file) {
       const url = URL.createObjectURL(new Blob([file.data], { type: file.mime }));
@@ -70,7 +77,7 @@ function Thumbnail({ component, db }) {
   return (
     <div className={`part-thumb ${component.category === 'Microcontrollers' ? 'mcu' : ''}`}>
       {src ? (
-        <img src={src} alt="" />
+        <img src={src} alt={`Product image for ${component.name}`} />
       ) : component.category === 'Microcontrollers' ? (
         <Cpu size={25} />
       ) : (
@@ -85,7 +92,8 @@ export default function App() {
   const [vault, setVault] = useState(null),
     [version, setVersion] = useState(0),
     [modal, setModal] = useState(null),
-    [editing, setEditing] = useState(null);
+    [editing, setEditing] = useState(null),
+    [editingFiles, setEditingFiles] = useState([]);
   const [query, setQuery] = useState(''),
     [category, setCategory] = useState('All components'),
     [scope, setScope] = useState('inventory'),
@@ -173,6 +181,7 @@ export default function App() {
     await changed();
   };
   const closeModal = useCallback(() => {
+    setEditingFiles([]);
     setModal(null);
     setEditing(null);
   }, []);
@@ -220,6 +229,7 @@ export default function App() {
       cipher.current = null;
       await window.icitDesktop?.detach();
       setVault(null);
+      setEditingFiles([]);
       setModal(null);
       setEditing(null);
       setError('');
@@ -315,6 +325,7 @@ export default function App() {
     setMobileNav(false);
   };
   const edit = (c) => {
+    setEditingFiles([]);
     setEditing(c);
     setModal('editor');
     setNotice('');
@@ -860,27 +871,31 @@ export default function App() {
       {modal === 'editor' && (
         <Editor
           initial={editing}
+          initialFiles={editingFiles}
           db={vault.db}
           presets={presets}
           supplierRefresh={supplierRefresh}
           onSupplierWarningResolve={onSupplierWarningResolve}
           today={today}
           onClose={closeModal}
-          onSave={async (c, files) => {
+          onSave={async (c, files, removedImages) => {
             vault.db.transaction(() => {
               const current = vault.db.records('component').find((record) => record.id === c.id);
               const ids = files.map((f) => vault.db.attach(f));
-              vault.db.put({
-                ...preserveRefreshedCategory(c, editing, current),
-                supplierData: { ...c.supplierData, ...current?.supplierData },
-                warningResolutions: {
-                  ...c.warningResolutions,
-                  ...current?.warningResolutions,
-                  stock: c.warningResolutions?.stock,
-                },
-                tags: c.tags.map((t) => t.trim()).filter(Boolean),
-                attachmentIds: [...c.attachmentIds, ...ids],
-              });
+              const withImages = preserveRefreshedImages(c, editing, current, removedImages);
+              vault.db.put(
+                reconcileImageReferences({
+                  ...preserveRefreshedCategory(withImages, editing, current),
+                  supplierData: { ...c.supplierData, ...current?.supplierData },
+                  warningResolutions: {
+                    ...c.warningResolutions,
+                    ...current?.warningResolutions,
+                    stock: c.warningResolutions?.stock,
+                  },
+                  tags: c.tags.map((t) => t.trim()).filter(Boolean),
+                  attachmentIds: [...new Set([...withImages.attachmentIds, ...ids])],
+                }),
+              );
             });
             await changed();
             closeModal();
@@ -907,8 +922,9 @@ export default function App() {
           existing={components}
           history={vault.db.records('import')}
           onClose={closeModal}
-          onDraft={(c, message) => {
+          onDraft={(c, message, files = []) => {
             setEditing(c);
+            setEditingFiles(files);
             setModal('editor');
             setNotice(message);
           }}

@@ -68,8 +68,9 @@ export default function SupplierDialog({
         <Notice>
           Refresh all covers the entire inventory. LCSC needs its part number or product link;
           Mouser and DigiKey need product links. Refresh also updates categories unless you chose
-          one manually. Review other fetched details in a component’s Supplier tab. Accept a warning
-          or set an expected availability date to pause it; changed conditions can warn again.
+          one manually, and saves product images offline. Your own photos stay preferred. Review
+          other fetched details in a component’s Supplier tab. Accept a warning or set an expected
+          availability date to pause it; changed conditions can warn again.
         </Notice>
         {running && (
           <Busy>

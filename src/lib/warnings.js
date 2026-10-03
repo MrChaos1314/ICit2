@@ -18,6 +18,7 @@ export function supplierWarning(data) {
   if (!data || (!data.checkedAt && !data.error)) return null;
   const messages = [];
   if (data.error) messages.push(`Refresh failed: ${data.error}`);
+  if (data.image?.error) messages.push(`Image download failed: ${data.image.error}`);
   if (data.checkedAt) {
     if (
       data.quantity === 0 ||
@@ -39,6 +40,7 @@ export function supplierWarning(data) {
       data.availability || '',
       data.quantity ?? null,
       data.error || '',
+      ...(data.image?.error ? [data.image.url, data.image.error] : []),
     ]),
     messages,
   };

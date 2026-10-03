@@ -1,5 +1,6 @@
 import { fetchSupplier, supplierFor } from './suppliers';
 import { applySupplierCategory } from './categories';
+import { applySupplierImage, fetchSupplierImage } from './supplier-images';
 
 export const PROVIDERS = ['LCSC', 'Mouser', 'DigiKey'];
 export const REFRESH_PREFS_KEY = 'icit2-supplier-refresh';
@@ -86,6 +87,7 @@ export async function refreshSupplierRecords({
   signal,
   onProgress,
   fetchProduct,
+  downloadImage,
 }) {
   const report = {
     total: records.length,
@@ -107,9 +109,21 @@ export async function refreshSupplierRecords({
       publish(original.name);
       continue;
     }
-    let snapshot;
+    let snapshot,
+      files = [];
     try {
       snapshot = await fetchSupplierSnapshot(original, target, { signal, fetchProduct });
+      if (signal.aborted) break;
+      const beforeImage = getCurrent(original.id);
+      if (!beforeImage || supplierTarget(beforeImage, provider).sourceKey !== target.sourceKey) {
+        report.skipped++;
+        report.completed++;
+        publish(original.name);
+        continue;
+      }
+      const result = await fetchSupplierImage(snapshot, { signal, download: downloadImage });
+      snapshot.image = result.image;
+      files = result.files;
     } catch (error) {
       if (signal.aborted) break;
       snapshot = { error: error.message, attemptedAt: new Date().toISOString() };
@@ -119,7 +133,7 @@ export async function refreshSupplierRecords({
     if (!current || supplierTarget(current, provider).sourceKey !== target.sourceKey)
       report.skipped++;
     else {
-      const data = snapshot.error
+      let data = snapshot.error
         ? {
             ...cachedSupplier(current, provider),
             provider: target.provider,
@@ -128,10 +142,16 @@ export async function refreshSupplierRecords({
             ...snapshot,
           }
         : snapshot;
-      await save({
-        ...applySupplierCategory(current, data),
-        supplierData: { ...current.supplierData, [target.provider]: data },
-      });
+      let withImage = current;
+      if (!snapshot.error)
+        ({ component: withImage, data } = applySupplierImage(current, data, files));
+      await save(
+        {
+          ...applySupplierCategory(withImage, data),
+          supplierData: { ...current.supplierData, [target.provider]: data },
+        },
+        files,
+      );
       if (snapshot.error) report.failed++;
       else report.updated++;
     }

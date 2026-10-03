@@ -5,7 +5,6 @@ import {
   Upload,
   Download,
   FileText,
-  Image,
   Info,
   BookmarkPlus,
   Check,
@@ -30,9 +29,12 @@ import { stockWarning, resolveWarning } from '../lib/warnings';
 import WarningControls from './WarningControls';
 import { supplierCategoryOrigin, preserveRefreshedCategory } from '../lib/categories';
 import CountControls from './CountControls';
+import { preserveRefreshedImages } from '../lib/supplier-images';
+import ImagePreview from './ImagePreview';
 
 export default function Editor({
   initial,
+  initialFiles = [],
   db,
   presets,
   onSave,
@@ -45,7 +47,8 @@ export default function Editor({
 }) {
   const [localDraft, setDraft] = useState(() => structuredClone(initial));
   const [tab, setTab] = useState('Details'),
-    [pending, setPending] = useState([]),
+    [pending, setPending] = useState(initialFiles),
+    [removedImages, setRemovedImages] = useState([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
@@ -55,7 +58,12 @@ export default function Editor({
     PROVIDERS.includes(initial.supplier) ? initial.supplier : 'LCSC',
   );
   const latest = db.records('component').find((c) => c.id === initial.id);
-  const draft = preserveRefreshedCategory(localDraft, initial, latest);
+  const draft = preserveRefreshedImages(
+    preserveRefreshedCategory(localDraft, initial, latest),
+    initial,
+    latest,
+    removedImages,
+  );
   const supplierData = cachedSupplier(
     { ...draft, supplierData: { ...draft.supplierData, ...latest?.supplierData } },
     dataProvider,
@@ -138,7 +146,7 @@ export default function Editor({
     setError('');
     setBusy(true);
     try {
-      await onSave(validateComponent(draft), pending);
+      await onSave(validateComponent(draft), pending, removedImages);
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -446,6 +454,9 @@ export default function Editor({
               <section className="supplier-detail">
                 <SupplierData
                   data={supplierData}
+                  imagePending={pending.some(
+                    (file) => file.id === supplierData?.image?.attachmentId,
+                  )}
                   resolutions={latest?.warningResolutions || draft.warningResolutions}
                   today={today}
                   onResolve={
@@ -658,7 +669,7 @@ export default function Editor({
               <div className="attachment-list">
                 {[...existingAttachments, ...pending].map((a) => (
                   <div className="attachment" key={a.id}>
-                    {a.kind === 'Image' ? <Image size={20} /> : <FileText size={20} />}
+                    {a.kind === 'Image' ? <ImagePreview file={a} /> : <FileText size={20} />}
                     <div>
                       <strong>{a.name}</strong>
                       <small>
@@ -679,6 +690,7 @@ export default function Editor({
                       className="icon-button"
                       aria-label={`Remove ${a.name}`}
                       onClick={() => {
+                        setRemovedImages((ids) => [...ids, a.id]);
                         setPending((p) => p.filter((x) => x.id !== a.id));
                         patch({ attachmentIds: draft.attachmentIds.filter((id) => id !== a.id) });
                       }}

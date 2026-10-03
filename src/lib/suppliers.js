@@ -105,8 +105,6 @@ export function parseSupplierHTML(html, url) {
       : product.brand?.name || product.manufacturer?.name,
   );
   c.description = clean(product.description || meta('og:description') || meta('description'));
-  let image = Array.isArray(product.image) ? product.image[0] : product.image;
-  image = typeof image === 'object' ? image.url : image || meta('og:image');
   const absolute = (value) => {
     try {
       return safeUrl(new URL(value, url).href);
@@ -114,12 +112,33 @@ export function parseSupplierHTML(html, url) {
       return '';
     }
   };
-  if (image && absolute(image))
+  const microImage = doc.querySelector('[itemprop="image"]');
+  const image = [
+    ...[product.image || []]
+      .flat()
+      .map((value) => (typeof value === 'object' ? value?.contentUrl || value?.url : value)),
+    microImage?.getAttribute('content'),
+    microImage?.getAttribute('src'),
+    microImage?.getAttribute('href'),
+    meta('og:image:secure_url'),
+    meta('og:image'),
+    meta('twitter:image'),
+  ]
+    .filter((value) => typeof value === 'string' && value.trim())
+    .map(absolute)
+    .find(
+      (value) =>
+        value &&
+        !/(?:^|\/)(?:no_goods_pic\d*|no[-_]?(?:image|photo|picture)(?:[-_]available)?|image[-_]not[-_]available|placeholder)(?:[._-]|$)/i.test(
+          new URL(value).pathname,
+        ),
+    );
+  if (image)
     c.links.push({
       id: crypto.randomUUID(),
       kind: 'Image',
       label: 'Product image',
-      url: absolute(image),
+      url: image,
     });
   const properties = [];
   for (const prop of [product.additionalProperty || []].flat())
@@ -301,17 +320,26 @@ export async function fetchCategoryFor(component, fetchProduct = fetchSupplier) 
     throw new Error('No category was found on the supplier page. Choose one manually.');
   return { category: fetched.category, categoryOrigin: fetched.categoryOrigin, attribute };
 }
-export async function fetchAsset(url) {
+export async function fetchAsset(url, { signal } = {}) {
+  signal?.throwIfAborted();
   if (!safeUrl(url) || !url.startsWith('https:'))
     throw new Error('Downloading requires a public HTTPS link.');
   if (window.icitDesktop) {
     const r = await window.icitDesktop.fetchAsset(url);
+    signal?.throwIfAborted();
     return { ...r, data: new Uint8Array(r.data) };
   }
   let response;
   try {
-    response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(20000) });
+    response = await fetch(url, {
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+        : AbortSignal.timeout(20000),
+    });
   } catch {
+    signal?.throwIfAborted();
     throw new Error(
       'This site blocks browser downloads. Use the desktop app, or download the file and attach it locally.',
     );

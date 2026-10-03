@@ -40,9 +40,12 @@ export function useSupplierRefresh(vault, active, changed) {
           active.current?.db === target.db
             ? target.db.records('component').find((c) => c.id === id)
             : null,
-        save: async (record) => {
+        save: async (record, files = []) => {
           if (job.controller.signal.aborted || active.current?.db !== target.db) return;
-          target.db.put(record);
+          target.db.transaction(() => {
+            files.forEach((file) => target.db.attach(file));
+            target.db.put(record);
+          });
           await changed();
         },
         onProgress: (p) => {
