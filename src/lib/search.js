@@ -19,6 +19,7 @@ export function searchComponents(records, query) {
       'notes',
       'kicad.symbol',
       'kicad.footprint',
+      'alternateSuppliers.supplierPart',
     ],
   });
   return index.search(query).map((r) => r.item);

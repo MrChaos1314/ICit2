@@ -1,0 +1,335 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import * as XLSX from 'xlsx';
+vi.mock('sql.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    default: () =>
+      actual.default({
+        locateFile: (name) =>
+          fileURLToPath(new URL(`../node_modules/sql.js/dist/${name}`, import.meta.url)),
+      }),
+  };
+});
+import { openDatabase } from '../src/lib/database';
+import { newComponent, mergePlan } from '../src/lib/model';
+import { readWorkbook, mapImportRows, duplicateOf } from '../src/lib/importers';
+import {
+  importIdentity,
+  applyInventoryImport,
+  inspectImport,
+  detectedOrder,
+} from '../src/lib/import-history';
+import { checkCount, countStatus } from '../src/lib/counting';
+import { duplicateGroups, planDuplicateMerge, applyDuplicateMerge } from '../src/lib/duplicates';
+
+const header = 'LCSC Part Number,Manufacturer Part Number,Manufacturer,Quantity';
+const csv = `${header}\nC111,TEST1,Maker,10\nC222,TEST2,Maker,20`;
+async function request(text = csv, filename = 'order.csv') {
+  const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text;
+  const wb = readWorkbook(bytes),
+    rows = mapImportRows(wb.rows, wb.mapping);
+  return {
+    rows,
+    identity: await importIdentity(bytes, wb, rows, 'LCSC', filename),
+    duplicateMode: 'add-stock',
+    acknowledgeExisting: true,
+  };
+}
+const part = (name = 'Part', count = 5) => ({
+  ...newComponent(),
+  name,
+  mpn: 'TEST',
+  supplier: 'LCSC',
+  supplierPart: 'C1',
+  manufacturer: 'Maker',
+  package: 'SOIC-8',
+  stock: { mode: 'exact', count, lowAt: 2, level: 'Unknown' },
+});
+
+describe('file and order import history', () => {
+  it('does not add a purchase to an arbitrary record when several existing parts match', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    db.put(req.rows[0].component);
+    db.put({ ...req.rows[0].component, id: crypto.randomUUID() });
+    expect(() => applyInventoryImport(db, req)).toThrow('more than one existing record');
+    expect(db.records('component').map((c) => c.stock.count)).toEqual([10, 10]);
+    expect(db.records('import')).toHaveLength(0);
+    db.close();
+  });
+  it('blocks the same file after renaming, quantity preview edits, and a save/reopen', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    applyInventoryImport(db, req);
+    const reopened = await openDatabase(db.export()),
+      renamed = await request(csv, 'renamed.csv');
+    renamed.rows[0].component.stock.count = 99;
+    expect(() => applyInventoryImport(reopened, renamed)).toThrow('already imported');
+    expect(reopened.records('component').map((c) => c.stock.count)).toEqual([10, 20]);
+    expect(reopened.records('import')).toHaveLength(1);
+    db.close();
+    reopened.close();
+  });
+  it('recognizes reordered rows, CSV formatting changes, and an Excel re-export', async () => {
+    const db = await openDatabase();
+    applyInventoryImport(db, await request());
+    const reversed = `${header}\r\nC222,TEST2,Maker,20\r\nC111,TEST1,Maker,10\r\n`;
+    const other = await request(reversed);
+    expect(() => applyInventoryImport(db, other)).toThrow('already imported');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet(
+        reversed
+          .trim()
+          .split('\r\n')
+          .map((l) => l.split(',')),
+      ),
+      'Re-export',
+    );
+    const excel = await request(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), 'again.xlsx');
+    expect(() => applyInventoryImport(db, excel)).toThrow('already imported');
+    db.close();
+  });
+  it('allows remaining rows after a partial import, including reordered repeats of the same SKU', async () => {
+    const db = await openDatabase(),
+      req = await request(`${header}\nC111,TEST1,Maker,10\nC111,TEST1,Maker,30`);
+    req.rows[1].selected = false;
+    applyInventoryImport(db, req);
+    const second = await request(
+      `${header}\nC111,TEST1,Maker,30\nC111,TEST1,Maker,10`,
+      'renamed.csv',
+    );
+    applyInventoryImport(db, second);
+    expect(db.records('component')[0].stock.count).toBe(40);
+    expect(db.records('import')).toHaveLength(2);
+    expect(() => applyInventoryImport(db, second)).toThrow('already imported');
+    db.close();
+  });
+  it('recognizes the same order reference with modified quantities and permits genuinely new order lines', async () => {
+    const db = await openDatabase(),
+      req = await request(`${header}\nC111,TEST1,Maker,10`);
+    req.orderReference = 'ORDER-A';
+    applyInventoryImport(db, req);
+    const changed = await request(`${header}\nC111,TEST1,Maker,99\nC333,TEST3,Maker,7`);
+    changed.orderReference = ' order-a ';
+    applyInventoryImport(db, changed);
+    expect(db.records('component').map((c) => c.stock.count)).toEqual([10, 7]);
+    expect(db.records('import')[1].lineKeys).toHaveLength(1);
+    db.close();
+  });
+  it('requires an explicit different-order confirmation and a unique reference for identical purchases', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    req.orderReference = 'ORDER-A';
+    applyInventoryImport(db, req);
+    expect(() => applyInventoryImport(db, { ...req, orderReference: 'ORDER-B' })).toThrow(
+      'already imported',
+    );
+    expect(() => applyInventoryImport(db, { ...req, differentOrder: true })).toThrow(
+      'unique order reference',
+    );
+    expect(() =>
+      applyInventoryImport(db, { ...req, orderReference: '', differentOrder: true }),
+    ).toThrow('unique order reference');
+    applyInventoryImport(db, { ...req, orderReference: 'ORDER-B', differentOrder: true });
+    expect(db.records('component').map((c) => c.stock.count)).toEqual([20, 40]);
+    db.close();
+  });
+  it('registers old imports without stock changes and requires purchase review before adding matching stock', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    req.rows.forEach((r) => db.put(r.component));
+    expect(() => applyInventoryImport(db, { ...req, acknowledgeExisting: false })).toThrow(
+      'new purchase',
+    );
+    const result = applyInventoryImport(db, { ...req, registerOnly: true });
+    expect(result.receipt.action).toBe('registered');
+    expect(result.records).toEqual([]);
+    expect(db.records('component').map((c) => c.stock.count)).toEqual([10, 20]);
+    expect(() => applyInventoryImport(db, req)).toThrow('already imported');
+    db.close();
+  });
+  it('rolls back both stock and receipt if a selected row is invalid', async () => {
+    const db = await openDatabase(),
+      req = await request();
+    req.rows[1].component.stock.count = -1;
+    expect(() => applyInventoryImport(db, req)).toThrow('Quantity');
+    expect(db.records()).toHaveLength(0);
+    db.close();
+  });
+  it('shares import checks through the normal inventory merge', async () => {
+    const db = await openDatabase(),
+      other = await openDatabase(db.export()),
+      req = await request();
+    applyInventoryImport(db, req);
+    const merge = mergePlan(other.records(), db.records());
+    merge.updates.forEach((r) => other.put(r, true));
+    expect(inspectImport(req.identity, '', other.records('import')).used.size).toBe(2);
+    expect(() => applyInventoryImport(other, req)).toThrow('already imported');
+    db.close();
+    other.close();
+  });
+  it('detects order-reference columns but never guesses from a product number', () => {
+    expect(
+      detectedOrder(
+        readWorkbook(new TextEncoder().encode('Order Number,MPN,Quantity\nORDER-A,TEST,1')),
+      ),
+    ).toBe('ORDER-A');
+    expect(detectedOrder(readWorkbook(new TextEncoder().encode(csv)))).toBe('');
+  });
+});
+describe('count confidence', () => {
+  it('starts unverified, records exact or estimated checks, and becomes overdue by local calendar date', () => {
+    const c = part();
+    expect(countStatus(c, '2026-10-03').needsCheck).toBe(true);
+    const verified = checkCount(
+      { ...c, countCheck: { confidence: 'unverified', intervalDays: 2 } },
+      '2026-10-03',
+      '2026-10-03',
+    );
+    expect(countStatus(verified, '2026-10-04').label).toBe('Verified count');
+    expect(countStatus(verified, '2026-10-05').label).toBe('Count check overdue');
+    expect(checkCount(c, '2026-10-03', '2026-10-03', true).countCheck.confidence).toBe('estimated');
+    expect(
+      checkCount(
+        { ...c, stock: { ...c.stock, mode: 'level', level: 'A few' } },
+        '2026-10-03',
+        '2026-10-03',
+      ).countCheck.confidence,
+    ).toBe('estimated');
+    for (const date of ['2027-02-30', '2026-10-04', ''])
+      expect(() => checkCount(c, date, '2026-10-03')).toThrow('valid count date');
+  });
+  it('persists checks, keeps them on metadata edits, and invalidates them on quantity changes', async () => {
+    const db = await openDatabase();
+    let c = db.put(checkCount(part(), '2026-10-03', '2026-10-03'));
+    c = db.put({ ...c, notes: 'Edited note' });
+    expect(c.countCheck.confidence).toBe('verified');
+    c = db.put({ ...c, stock: { ...c.stock, count: 4 } });
+    expect(c.countCheck).toMatchObject({
+      confidence: 'unverified',
+      date: '2026-10-03',
+      stock: { count: 5 },
+    });
+    c = db.put(checkCount(c, '2026-10-03', '2026-10-03'));
+    const reopened = await openDatabase(db.export());
+    expect(reopened.records('component')[0].countCheck.confidence).toBe('verified');
+    db.close();
+    reopened.close();
+  });
+});
+describe('reviewed duplicate cleanup', () => {
+  it('finds shared identifiers without confusing two unidentified records', () => {
+    const a = part(),
+      b = { ...part(), manufacturer: 'Other maker' },
+      blank1 = { ...newComponent(), name: 'Blank' },
+      blank2 = { ...newComponent(), name: 'Blank' };
+    expect(duplicateGroups([a, b, blank1, blank2])).toEqual([[a, b]]);
+    expect(planDuplicateMerge([a, b], a.id, { stockMode: 'keep' }).warnings.join()).toContain(
+      'manufacturer',
+    );
+  });
+  it('keeps one stock count by default, retains files, metadata, links and supplier identifiers, and updates BOM selections', async () => {
+    const db = await openDatabase();
+    const aid = db.attach({ name: 'a.pdf', kind: 'Datasheet', data: new Uint8Array([1]) }),
+      bid = db.attach({ name: 'b.step', kind: '3D model', data: new Uint8Array([2]) });
+    const a = db.put({ ...part('Kept'), attachmentIds: [aid], location: 'A', notes: 'first' });
+    const b = db.put({
+      ...part('Duplicate', 8),
+      supplier: 'Mouser',
+      supplierPart: 'M1',
+      attachmentIds: [bid],
+      location: 'B',
+      notes: 'second',
+      links: [{ id: 'link', kind: 'Product', url: 'https://www.mouser.com/ProductDetail/test' }],
+    });
+    db.put({
+      id: 'project',
+      kind: 'project',
+      name: 'Board',
+      rows: [
+        {
+          id: 'line',
+          references: 'U1',
+          value: '',
+          quantity: '1',
+          componentId: b.id,
+          skip: false,
+          approved: true,
+        },
+      ],
+    });
+    const plan = planDuplicateMerge([a, b], a.id, { stockMode: 'keep' });
+    expect(() => applyDuplicateMerge(db, plan, false)).toThrow('confirm');
+    const c = applyDuplicateMerge(db, plan, true);
+    expect(c.stock.count).toBe(5);
+    expect(c.attachmentIds).toEqual([aid, bid]);
+    expect(c.notes).toContain('second');
+    expect(c.attributes).toContainEqual({
+      name: 'Merged location',
+      value: 'B',
+      help: 'From Duplicate',
+    });
+    expect(duplicateOf(b, [c]).id).toBe(a.id);
+    expect(c.links).toHaveLength(1);
+    expect(db.records('component')).toHaveLength(1);
+    expect(db.records('component', true).find((r) => r.id === b.id)).toMatchObject({
+      deleted: true,
+      mergedInto: a.id,
+    });
+    expect(db.records('project')[0].rows[0]).toMatchObject({ componentId: a.id, approved: false });
+    db.close();
+  });
+  it('requires separate-stock confirmation for sums and rejects approximate or overflowing sums', () => {
+    const a = part(),
+      b = part();
+    expect(() => planDuplicateMerge([a, b], a.id, { stockMode: 'sum' })).toThrow(
+      'separate physical',
+    );
+    expect(
+      planDuplicateMerge([a, b], a.id, { stockMode: 'sum', separateStock: true }).component.stock
+        .count,
+    ).toBe(10);
+    expect(() =>
+      planDuplicateMerge([a, { ...b, stock: { ...b.stock, mode: 'level' } }], a.id, {
+        stockMode: 'sum',
+        separateStock: true,
+      }),
+    ).toThrow('cannot be added');
+    expect(() =>
+      planDuplicateMerge(
+        [a, { ...b, stock: { ...b.stock, count: Number.MAX_SAFE_INTEGER } }],
+        a.id,
+        { stockMode: 'sum', separateStock: true },
+      ),
+    ).toThrow('Quantity');
+  });
+  it('rejects stale duplicate previews and rolls back if project relinking fails', async () => {
+    const db = await openDatabase(),
+      a = db.put(part()),
+      b = db.put(part());
+    const stale = planDuplicateMerge([a, b], a.id, { stockMode: 'keep' });
+    const changed = db.put({ ...a, notes: 'new' });
+    expect(() => applyDuplicateMerge(db, stale, true)).toThrow('changed');
+    db.put({
+      id: 'p',
+      kind: 'project',
+      name: 'Board',
+      rows: [
+        { id: 'l', references: 'U1', value: '', quantity: '1', componentId: b.id, skip: false },
+      ],
+    });
+    const put = db.put;
+    db.put = (r) => {
+      if (r.kind === 'project') throw new Error('test write failure');
+      return put(r);
+    };
+    expect(() =>
+      applyDuplicateMerge(db, planDuplicateMerge([changed, b], a.id, { stockMode: 'keep' }), true),
+    ).toThrow('write failure');
+    expect(db.records('component')).toHaveLength(2);
+    db.close();
+  });
+});

@@ -48,6 +48,11 @@ import { CATEGORIES, BUILTIN_PRESETS, newComponent, isLow, stockLabel } from './
 import { seal } from './lib/crypto';
 import { cacheSet, download } from './lib/storage';
 import { searchComponents } from './lib/search';
+import { checkCount, countStatus } from './lib/counting';
+import { applyInventoryImport } from './lib/import-history';
+import { applyDuplicateMerge } from './lib/duplicates';
+import CountDialog from './components/CountDialog';
+import DuplicateDialog from './components/DuplicateDialog';
 
 function Thumbnail({ component, db }) {
   const [src, setSrc] = useState('');
@@ -371,6 +376,24 @@ export default function App() {
         </nav>
         <div className="sidebar-label">LIBRARY TOOLS</div>
         <nav className="main-nav">
+          <button
+            onClick={() => {
+              setMobileNav(false);
+              setModal('count');
+            }}
+          >
+            <Check size={18} />
+            Check physical stock
+          </button>
+          <button
+            onClick={() => {
+              setMobileNav(false);
+              setModal('duplicates');
+            }}
+          >
+            <Layers3 size={18} />
+            Duplicate cleanup
+          </button>
           <button
             onClick={() => {
               setMobileNav(false);
@@ -738,6 +761,16 @@ export default function App() {
                                 compact
                               />
                             )}
+                            <small
+                              className="count-status"
+                              title={
+                                countStatus(c, today).date
+                                  ? `Last physical check: ${countStatus(c, today).date}`
+                                  : 'No physical check recorded'
+                              }
+                            >
+                              {countStatus(c, today).label}
+                            </small>
                           </td>
                           <td>
                             <span className="location-text">
@@ -872,17 +905,49 @@ export default function App() {
       {modal === 'import' && (
         <ImportDialog
           existing={components}
+          history={vault.db.records('import')}
           onClose={closeModal}
           onDraft={(c, message) => {
             setEditing(c);
             setModal('editor');
             setNotice(message);
           }}
-          onImport={async (records) => {
-            vault.db.transaction(() => records.forEach((c) => vault.db.put(c)));
-            closeModal();
+          onImport={async (request) => {
+            const { records, receipt } = applyInventoryImport(vault.db, request);
             await changed();
-            setNotice(`${records.length} component records imported.`);
+            closeModal();
+            setNotice(
+              receipt.action === 'registered'
+                ? 'Order remembered as already imported. Stock was not changed.'
+                : `${records.length} component records imported. Order history saved.`,
+            );
+          }}
+        />
+      )}
+      {modal === 'count' && (
+        <CountDialog
+          components={components}
+          today={today}
+          onClose={closeModal}
+          onCheck={async (original, stock, estimated) => {
+            const current = vault.db.records('component').find((c) => c.id === original.id);
+            if (!current || current.revision !== original.revision)
+              throw new Error('This component changed. Reopen the checklist and review its stock.');
+            vault.db.put(checkCount({ ...current, stock }, today, today, estimated));
+            await changed();
+          }}
+        />
+      )}
+      {modal === 'duplicates' && (
+        <DuplicateDialog
+          components={components}
+          onClose={closeModal}
+          onMerge={async (plan, confirmed) => {
+            const saved = applyDuplicateMerge(vault.db, plan, confirmed);
+            await changed();
+            setNotice(
+              `Duplicates merged into ${saved.name}. Review its physical stock when convenient.`,
+            );
           }}
         />
       )}

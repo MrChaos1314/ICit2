@@ -1,3 +1,4 @@
+import { validateCountCheck } from './counting';
 export const CATEGORIES = [
   'Microcontrollers',
   'Integrated circuits',
@@ -138,6 +139,7 @@ export function revision(record, previous) {
   };
 }
 export function validateComponent(c) {
+  validateCountCheck(c.countCheck);
   if (!c.name?.trim() && !c.mpn?.trim())
     throw new Error('A component needs a name or manufacturer part number.');
   if (!CATEGORIES.includes(c.category)) throw new Error('Choose a component category.');

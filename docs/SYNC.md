@@ -73,3 +73,9 @@ Do not blindly choose “ours” or “theirs” for the encrypted file: doing s
 For shared cloud folders, external-change detection stops overwrites, but it cannot provide a distributed transaction. Work on one device at a time, or use separate copies and explicit merge.
 
 BOM projects and build receipts also travel with the encrypted inventory and merge as records. Receipts are history, not commands: merging one does not deduct stock again. When independent builds on two devices consume the same component, resolve its stock conflict and reconcile the actual remaining quantity using both receipts. Update every device to ICit2 0.2 or newer before sharing projects/builds.
+
+## Import history and physical counts
+
+ICit2 0.5 includes order-import receipts and count confidence in the encrypted vault. Update all devices to 0.5 before sharing a vault containing import receipts. Pull/merge the latest inventory before importing an order: the app can prevent repeats recorded in that inventory, but disconnected copies cannot know what another device has just imported. If the same new order was imported independently on two disconnected copies, review component conflicts and use Duplicate cleanup after merging; do not sum quantities that describe the same purchase.
+
+Older inventories have no order-import receipts. Register known old files with **Import → Preview import → Remember as already imported** to add history without changing stock. File names alone are not used as proof of a repeated or distinct order.

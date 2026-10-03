@@ -1,18 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload, FileSpreadsheet, Link, Check, Download } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
-import {
-  IMPORT_FIELDS,
-  readWorkbook,
-  mapImportRows,
-  duplicateOf,
-  prepareImport,
-} from '../lib/importers';
+import { IMPORT_FIELDS, readWorkbook, mapImportRows, duplicateOf } from '../lib/importers';
 import { fetchCategoryFor, fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
 import { readFile, download } from '../lib/storage';
 import { CATEGORIES, validateComponent } from '../lib/model';
+import { importIdentity, inspectImport, detectedOrder } from '../lib/import-history';
 
-export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
+export default function ImportDialog({ existing, history, onImport, onDraft, onClose }) {
+  const [identity, setIdentity] = useState(null),
+    [orderReference, setOrderReference] = useState(''),
+    [differentOrder, setDifferentOrder] = useState(false),
+    [acknowledgeExisting, setAcknowledgeExisting] = useState(false);
+  const check = useMemo(
+    () => inspectImport(identity, orderReference, history, differentOrder),
+    [identity, orderReference, history, differentOrder],
+  );
+  const processed = (row, index) =>
+    check.used.has(identity?.keys[index]) ||
+    check.usedRowNumbers.has(row.rowNumber) ||
+    check.usedSources.has(identity?.sourceKeys[index]) ||
+    check.usedBases.has(identity?.bases[index]);
+  const eligible = (rows) =>
+    rows?.filter((r, i) => r.selected && !r.error && !processed(r, i)) || [];
+  const submitImport = async (registerOnly = false) => {
+    setBusy(true);
+    setError('');
+    try {
+      await onImport({
+        rows,
+        identity,
+        orderReference,
+        differentOrder,
+        duplicateMode: duplicates,
+        acknowledgeExisting,
+        registerOnly,
+      });
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
   const [tab, setTab] = useState('Spreadsheet'),
     [workbook, setWorkbook] = useState(null),
     [source, setSource] = useState(null),
@@ -38,7 +66,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
     setBusy(true);
     setFetchingCategories(true);
     setError('');
-    const selected = rows.filter((r) => r.selected && !r.error);
+    const selected = eligible(rows);
     let completed = 0,
       found = 0;
     for (const row of selected) {
@@ -112,6 +140,10 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
     setError('');
     setBusy(true);
     setRows(null);
+    setIdentity(null);
+    setWorkbook(null);
+    setDifferentOrder(false);
+    setAcknowledgeExisting(false);
     setFetchProgress('');
     try {
       const file = e.target.files[0],
@@ -121,6 +153,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
       setFilename(file.name);
       setWorkbook(wb);
       setMapping(wb.mapping);
+      setOrderReference(detectedOrder(wb));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -134,6 +167,10 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
       setWorkbook(wb);
       setMapping(wb.mapping);
       setRows(null);
+      setIdentity(null);
+      setOrderReference(detectedOrder(wb));
+      setDifferentOrder(false);
+      setAcknowledgeExisting(false);
     } catch (e) {
       setError(e.message);
     }
@@ -158,7 +195,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
       wide
     >
       <nav className="tabs">
-        {['Spreadsheet', 'Supplier link'].map((t) => (
+        {['Spreadsheet', 'Supplier link', 'Import history'].map((t) => (
           <button
             key={t}
             disabled={busy}
@@ -232,6 +269,9 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                       onChange={(e) => {
                         setSupplier(e.target.value);
                         setRows(null);
+                        setIdentity(null);
+                        setDifferentOrder(false);
+                        setAcknowledgeExisting(false);
                       }}
                     >
                       {['LCSC', 'Mouser', 'DigiKey', 'Other'].map((s) => (
@@ -246,6 +286,17 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                       <option value="separate">Keep as separate records</option>
                     </select>
                   </Field>
+                  <Field label="Order reference (optional)">
+                    <input
+                      value={orderReference}
+                      onChange={(e) => {
+                        setOrderReference(e.target.value);
+                        setDifferentOrder(false);
+                        setAcknowledgeExisting(false);
+                      }}
+                      placeholder="e.g. LCSC order number"
+                    />
+                  </Field>
                 </div>
                 <div className="section-title">
                   <h3>Match your columns</h3>
@@ -259,6 +310,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                         onChange={(e) => {
                           setMapping((m) => ({ ...m, [field]: e.target.value }));
                           setRows(null);
+                          setIdentity(null);
                         }}
                       >
                         <option value="">Do not map</option>
@@ -275,9 +327,25 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                 </p>
                 <button
                   className="button secondary"
-                  onClick={() => {
+                  onClick={async () => {
                     setError('');
-                    setRows(mapImportRows(workbook.rows, mapping, supplier));
+                    setBusy(true);
+                    try {
+                      const preview = mapImportRows(workbook.rows, mapping, supplier);
+                      const id = await importIdentity(
+                        source,
+                        workbook,
+                        preview,
+                        supplier,
+                        filename,
+                      );
+                      setIdentity(id);
+                      setRows(preview);
+                    } catch (e) {
+                      setError(e.message);
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
                 >
                   Preview import
@@ -285,14 +353,71 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                 {rows && (
                   <>
                     <Notice>
-                      {rows.filter((r) => r.selected && !r.error).length} selected ·{' '}
-                      {rows.filter((r) => r.error).length} invalid · {duplicateCount} matching
-                      existing parts. Edit names, categories, and owned quantities below; open a
-                      component after import to adjust all its fields.
+                      {eligible(rows).length} selected · {rows.filter((r) => r.error).length}{' '}
+                      invalid · {duplicateCount} matching existing parts. Edit names, categories,
+                      and owned quantities below; open a component after import to adjust all its
+                      fields.
                     </Notice>
+                    {check.receipts.length > 0 && (
+                      <Notice>
+                        <strong>Previously imported order or file.</strong>{' '}
+                        {rows.filter(processed).length} rows already recorded; these will not add
+                        stock again. Matching history:{' '}
+                        {check.receipts
+                          .map(
+                            (r) =>
+                              `${r.orderReference || r.filename} (${new Date(r.importedAt).toLocaleDateString()})`,
+                          )
+                          .join(', ')}
+                        .
+                      </Notice>
+                    )}
+                    {check.similar.length > 0 && (
+                      <label className="check-label top-space">
+                        <input
+                          type="checkbox"
+                          checked={differentOrder}
+                          onChange={(e) => setDifferentOrder(e.target.checked)}
+                        />
+                        This is a different purchase with identical contents; I provided a new order
+                        reference.
+                      </label>
+                    )}
+                    {check.requiresNewOrder && (
+                      <Notice error>
+                        Enter a new, unique order reference to record a different purchase.
+                      </Notice>
+                    )}
+                    {duplicateCount > 0 && (
+                      <>
+                        <p className="small muted top-space">
+                          Matching parts may come from an older import without file history.
+                          Register an old order without changing stock, or confirm this is a new
+                          purchase before adding quantities.
+                        </p>
+                        <button
+                          className="button secondary"
+                          disabled={!eligible(rows).length || check.requiresNewOrder}
+                          onClick={() => submitImport(true)}
+                        >
+                          Remember as already imported
+                        </button>
+                        {duplicates !== 'skip' && (
+                          <label className="check-label top-space">
+                            <input
+                              type="checkbox"
+                              checked={acknowledgeExisting}
+                              onChange={(e) => setAcknowledgeExisting(e.target.checked)}
+                            />
+                            I checked these matching parts belong to a new purchase, not an order
+                            already received.
+                          </label>
+                        )}
+                      </>
+                    )}
                     <button
                       className="button secondary top-space"
-                      disabled={!rows.some((r) => r.selected && !r.error)}
+                      disabled={!eligible(rows).length}
                       onClick={fetchCategories}
                     >
                       <Link size={16} />
@@ -312,14 +437,14 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                                 aria-label="Select all valid rows"
                                 type="checkbox"
                                 checked={
-                                  rows.some((r) => !r.error) &&
-                                  rows.every((r) => r.error || r.selected)
+                                  rows.some((r, i) => !r.error && !processed(r, i)) &&
+                                  rows.every((r, i) => r.error || processed(r, i) || r.selected)
                                 }
                                 onChange={(e) =>
                                   setRows((rs) =>
-                                    rs.map((r) => ({
+                                    rs.map((r, i) => ({
                                       ...r,
-                                      selected: !r.error && e.target.checked,
+                                      selected: !r.error && !processed(r, i) && e.target.checked,
                                     })),
                                   )
                                 }
@@ -339,8 +464,8 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                                 <input
                                   aria-label={`Select row ${r.rowNumber}`}
                                   type="checkbox"
-                                  checked={r.selected}
-                                  disabled={!!r.error}
+                                  checked={r.selected && !processed(r, i)}
+                                  disabled={!!r.error || processed(r, i)}
                                   onChange={(e) =>
                                     setRows((rs) =>
                                       rs.map((x, j) =>
@@ -427,6 +552,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
                               <td>
                                 <span className={r.error ? 'text-danger' : 'muted'}>
                                   {r.error ||
+                                    (processed(r, i) ? 'Already imported' : '') ||
                                     (duplicateOf(r.component, existing) ? 'Duplicate' : 'Ready')}
                                 </span>
                                 {r.categoryFetchNote && (
@@ -450,7 +576,7 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
               </>
             )}
           </fieldset>
-        ) : (
+        ) : tab === 'Supplier link' ? (
           <>
             <div className="supplier-logos">
               <span>LCSC</span>
@@ -512,6 +638,31 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
               </label>
             </div>
           </>
+        ) : (
+          <>
+            <Notice>
+              Import history is saved inside this encrypted inventory and shared with it. Earlier
+              imports are unknown until you register their files. Sync the latest inventory before
+              importing an order on another device.
+            </Notice>
+            {!history.length && <p>No imports recorded yet.</p>}
+            {[...history]
+              .sort((a, b) => b.importedAt.localeCompare(a.importedAt))
+              .map((r) => (
+                <article className="import-receipt" key={r.id}>
+                  <strong>{r.orderReference || r.filename}</strong>
+                  <p>
+                    {r.supplier} · {r.filename} · {r.sheet}
+                  </p>
+                  <small>
+                    {new Date(r.importedAt).toLocaleString()} · {r.lineKeys.length} rows ·{' '}
+                    {r.action === 'registered'
+                      ? 'Registered without changing stock'
+                      : `${r.recordCount} component records imported`}
+                  </small>
+                </article>
+              ))}
+          </>
         )}
         <Notice error>{error}</Notice>
       </div>
@@ -523,22 +674,13 @@ export default function ImportDialog({ existing, onImport, onDraft, onClose }) {
         {tab === 'Spreadsheet' && (
           <button
             className="button primary"
-            disabled={busy || !rows?.some((r) => r.selected && !r.error)}
-            onClick={async () => {
-              setBusy(true);
-              setError('');
-              try {
-                const components = prepareImport(rows, existing, duplicates);
-                if (!components.length)
-                  throw new Error(
-                    'Nothing to import. All selected rows are duplicates or invalid.',
-                  );
-                await onImport(components);
-              } catch (e) {
-                setError(e.message);
-                setBusy(false);
-              }
-            }}
+            disabled={
+              busy ||
+              !eligible(rows).length ||
+              check.requiresNewOrder ||
+              (duplicates !== 'skip' && duplicateCount > 0 && !acknowledgeExisting)
+            }
+            onClick={() => submitImport(false)}
           >
             {busy ? (
               <Busy />

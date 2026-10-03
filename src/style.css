@@ -2557,6 +2557,66 @@ small {
 .table-scroll {
   position: relative;
 }
+.count-controls,
+.duplicate-choice,
+.import-receipt,
+.merge-preview {
+  padding: 18px;
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.count-controls p,
+.duplicate-choice p,
+.import-receipt p {
+  margin: 9px 0;
+}
+.count-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.count-row {
+  display: flex;
+  align-items: end;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.count-row > div:first-child {
+  flex: 1 0 100%;
+}
+.count-row .field {
+  flex: 1 1 180px;
+  margin: 0;
+}
+.count-row .notice {
+  flex-basis: 100%;
+}
+.count-row input,
+.count-row select {
+  min-width: 0;
+}
+.count-row {
+  overflow-wrap: anywhere;
+}
+.count-row .button,
+.duplicate-choice .button {
+  max-width: 100%;
+  white-space: normal;
+}
+.count-status {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.duplicate-choice .check-label {
+  margin-bottom: 9px;
+}
 .warning-controls {
   margin-top: 12px;
   padding: 12px;

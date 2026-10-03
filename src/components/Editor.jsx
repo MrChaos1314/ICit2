@@ -29,6 +29,7 @@ import SupplierData from './SupplierData';
 import { stockWarning, resolveWarning } from '../lib/warnings';
 import WarningControls from './WarningControls';
 import { supplierCategoryOrigin, preserveRefreshedCategory } from '../lib/categories';
+import CountControls from './CountControls';
 
 export default function Editor({
   initial,
@@ -415,6 +416,7 @@ export default function Editor({
                   reminder; it does not add stock.
                 </p>
               )}
+              <CountControls component={draft} onChange={patch} today={today} />
             </>
           )}
           {tab === 'Supplier' && (

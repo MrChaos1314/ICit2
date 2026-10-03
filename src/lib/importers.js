@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import { newComponent, CATEGORIES, LEVELS, safeUrl } from './model';
 import { inferCategory, supplierCategoryOrigin } from './categories';
 import { PROVIDERS, cachedSupplier } from './supplier-refresh';
+import { componentIdentities } from './duplicates';
 
 export const IMPORT_FIELDS = {
   name: 'Name',
@@ -192,15 +193,20 @@ export function mapImportRows(rows, mapping, supplier = 'LCSC') {
     return { ...row, component: c, error, selected: !error };
   });
 }
-export function duplicateOf(c, existing) {
+export function duplicatesOf(c, existing) {
   const norm = (v) => (v || '').trim().toLowerCase();
-  return existing.find(
+  return existing.filter(
     (e) =>
       (c.supplierPart &&
-        norm(e.supplierPart) === norm(c.supplierPart) &&
-        norm(e.supplier) === norm(c.supplier)) ||
+        componentIdentities(e).some(
+          (i) =>
+            norm(i.supplierPart) === norm(c.supplierPart) && norm(i.supplier) === norm(c.supplier),
+        )) ||
       (c.mpn && norm(e.mpn) === norm(c.mpn) && norm(e.manufacturer) === norm(c.manufacturer)),
   );
+}
+export function duplicateOf(c, existing) {
+  return duplicatesOf(c, existing)[0];
 }
 export function prepareImport(rows, existing, duplicateMode) {
   const staged = [...existing],
@@ -210,6 +216,10 @@ export function prepareImport(rows, existing, duplicateMode) {
       duplicate = duplicateOf(c, staged);
     if (duplicate && duplicateMode === 'skip') continue;
     if (duplicate && duplicateMode === 'add-stock') {
+      if (duplicatesOf(c, staged).length > 1)
+        throw new Error(
+          `${c.name}: more than one existing record matches. Use Duplicate cleanup first, or keep this purchase as a separate record.`,
+        );
       if (duplicate.stock.mode !== 'exact' || c.stock.mode !== 'exact')
         throw new Error(
           `${c.name}: adding quantities requires exact counts on both records. Choose “Skip duplicates” or edit stock manually.`,
@@ -244,6 +254,9 @@ export function exportWorkbook(components, format = 'xlsx') {
         Description: c.description,
         Quantity: c.stock.mode === 'exact' ? c.stock.count : '',
         'Stock Level': c.stock.mode === 'level' ? c.stock.level : '',
+        'Count Confidence': c.countCheck?.confidence || 'unverified',
+        'Last Physically Checked': c.countCheck?.date || '',
+        'Recheck After Days': c.countCheck?.intervalDays ?? 90,
         Location: c.location,
         Tags: c.tags.join(', '),
         Datasheet: c.links.find((l) => l.kind === 'Datasheet')?.url || '',

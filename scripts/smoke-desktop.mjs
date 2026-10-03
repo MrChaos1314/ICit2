@@ -170,9 +170,73 @@ try {
     .getByText('Expected availability: 2099-01-01 · warning paused', { exact: true })
     .waitFor();
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 2);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Check physical stock', exact: true }).click();
+  await page.getByRole('button', { name: 'Save check for RP2040', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  const importCSV =
+    'LCSC Part Number,MPN,Name,Quantity\nC888,DESKTOP-TEST,Desktop order A,3\nC888,DESKTOP-TEST,Desktop order copy,3';
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'desktop-order.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(importCSV),
+    });
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await page
+    .getByRole('combobox', { name: 'When a part already exists', exact: true })
+    .selectOption('separate');
+  await page.getByRole('button', { name: 'Import selected parts', exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate cleanup', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Review duplicates for Desktop order A', exact: true })
+    .click();
+  await page
+    .getByLabel('I reviewed the identifiers, differences, and resulting stock.', { exact: true })
+    .check();
+  await page.getByRole('button', { name: 'Merge reviewed duplicates', exact: true }).click();
+  await page
+    .getByText('No matching manufacturer or supplier part numbers found.', { exact: true })
+    .waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory', exact: true }).click();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit RP2040', exact: true }) })
+    .getByText('Verified count', { exact: true })
+    .waitFor();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit Desktop order A', exact: true }) })
+    .getByText('3 pcs', { exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByRole('button', { name: 'Edit Desktop order copy', exact: true }).count(),
+    0,
+  );
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'renamed-desktop-order.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(importCSV),
+    });
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  await page.getByText('Previously imported order or file.', { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole('button', { name: 'Import selected parts', exact: true }).isDisabled(),
+    true,
+  );
+  assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 2);
   assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, supplier refresh off by default, separate cached availability, stock warning acknowledgment and supplier availability date, lock and reopen.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen.',
   );
 } finally {
   await app?.close();

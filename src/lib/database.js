@@ -3,6 +3,8 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { revision, validateComponent } from './model';
 import { validateBomRecord } from './bom';
 import { reconcileWarningResolutions } from './warnings';
+import { reconcileCountCheck } from './counting';
+import { validateImportReceipt } from './import-history';
 let sqlPromise;
 export async function openDatabase(bytes) {
   sqlPromise ||= initSqlJs({ locateFile: () => wasmUrl });
@@ -56,12 +58,14 @@ export async function openDatabase(bytes) {
           ? record
           : record.kind === 'component'
             ? validateComponent(record)
-            : ['project', 'build'].includes(record.kind)
-              ? validateBomRecord(record)
-              : record;
+            : record.kind === 'import'
+              ? validateImportReceipt(record)
+              : ['project', 'build'].includes(record.kind)
+                ? validateBomRecord(record)
+                : record;
         const normalized =
           !raw && validated.kind === 'component' && !validated.deleted
-            ? reconcileWarningResolutions(validated)
+            ? reconcileWarningResolutions(reconcileCountCheck(validated, old))
             : validated;
         const r = raw ? normalized : revision(normalized, old);
         db.run('INSERT OR REPLACE INTO records VALUES (?, ?, ?)', [
@@ -133,12 +137,13 @@ export async function openDatabase(bytes) {
       if (
         !r.id ||
         !r.revision ||
-        !['component', 'preset', 'project', 'build'].includes(r.kind) ||
+        !['component', 'preset', 'project', 'build', 'import'].includes(r.kind) ||
         !Array.isArray(r.ancestors)
       )
         throw new Error('Invalid record in inventory.');
       if (r.kind === 'component' && !r.deleted) validateComponent(r);
       if (['project', 'build'].includes(r.kind) && !r.deleted) validateBomRecord(r);
+      if (r.kind === 'import' && !r.deleted) validateImportReceipt(r);
     }
     return api;
   } catch (e) {
