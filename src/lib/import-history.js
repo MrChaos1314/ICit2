@@ -220,7 +220,7 @@ export function applyInventoryImport(
       : selected.filter((r) => duplicateMode !== 'skip' || !duplicateOf(r.component, existing));
     if (!applied.length)
       throw new Error(
-        'All selected parts were skipped. Use “Remember as already imported” for an older order, or review whether this is a new purchase.',
+        '“Skip duplicates” would skip every selected row. Use “Add quantities to existing stock” to import this purchase, or choose “Keep as separate records”. Stock was not changed.',
       );
     records.forEach((c) => db.put(c));
     receipt = db.put(

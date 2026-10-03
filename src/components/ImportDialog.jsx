@@ -34,7 +34,7 @@ export default function ImportDialog({
     check.usedBases.has(identity?.bases[index]);
   const eligible = (rows) =>
     rows?.filter((r, i) => r.selected && !r.error && !processed(r, i)) || [];
-  const submitImport = async (registerOnly = false) => {
+  const submitImport = async (registerOnly = false, options = {}) => {
     setBusy(true);
     setError('');
     try {
@@ -43,8 +43,8 @@ export default function ImportDialog({
         identity,
         orderReference,
         differentOrder,
-        duplicateMode: duplicates,
-        acknowledgeExisting,
+        duplicateMode: options.duplicateMode ?? duplicates,
+        acknowledgeExisting: options.acknowledgeExisting ?? acknowledgeExisting,
         registerOnly,
       });
     } catch (e) {
@@ -146,6 +146,14 @@ export default function ImportDialog({
     () => rows?.filter((r) => duplicateOf(r.component, existing)).length || 0,
     [rows, existing],
   );
+  const selectedRows = eligible(rows);
+  const selectedDuplicateCount = selectedRows.filter((r) =>
+    duplicateOf(r.component, existing),
+  ).length;
+  const allSelectedSkipped =
+    duplicates === 'skip' &&
+    selectedRows.length > 0 &&
+    selectedDuplicateCount === selectedRows.length;
   const updatePreview = (index, update, field) =>
     setRows((current) =>
       current.map((row, i) => {
@@ -433,17 +441,41 @@ export default function ImportDialog({
                     {duplicateCount > 0 && (
                       <>
                         <p className="small muted top-space">
-                          Matching parts may come from an older import without file history.
-                          Register an old order without changing stock, or confirm this is a new
-                          purchase before adding quantities.
+                          These components already exist in your inventory. Add this purchase to
+                          their stock, or remember the file without changing quantities.
                         </p>
-                        <button
-                          className="button secondary"
-                          disabled={!eligible(rows).length || check.requiresNewOrder}
-                          onClick={() => submitImport(true)}
-                        >
-                          Remember as already imported
-                        </button>
+                        {allSelectedSkipped && (
+                          <Notice>
+                            “Skip duplicates” would skip every selected row. To import this
+                            purchase, use “Add quantities to existing stock” below.
+                          </Notice>
+                        )}
+                        <div className="button-row top-space">
+                          <button
+                            className="button primary"
+                            disabled={!selectedDuplicateCount || check.requiresNewOrder}
+                            onClick={() =>
+                              submitImport(false, {
+                                duplicateMode: 'add-stock',
+                                acknowledgeExisting: true,
+                              })
+                            }
+                          >
+                            Add quantities to existing stock
+                          </button>
+                          <button
+                            className="button secondary"
+                            disabled={!selectedRows.length || check.requiresNewOrder}
+                            onClick={() => submitImport(true)}
+                          >
+                            Remember as already imported
+                          </button>
+                        </div>
+                        <p className="small muted">
+                          Adding quantities immediately imports the selected rows: matching parts
+                          gain the shown quantities and new parts are created. Exact counts are
+                          required for matching parts.
+                        </p>
                         {duplicates !== 'skip' && (
                           <label className="check-label top-space">
                             <input
@@ -780,9 +812,10 @@ export default function ImportDialog({
             className="button primary"
             disabled={
               busy ||
-              !eligible(rows).length ||
+              !selectedRows.length ||
+              allSelectedSkipped ||
               check.requiresNewOrder ||
-              (duplicates !== 'skip' && duplicateCount > 0 && !acknowledgeExisting)
+              (duplicates !== 'skip' && selectedDuplicateCount > 0 && !acknowledgeExisting)
             }
             onClick={() => submitImport(false)}
           >

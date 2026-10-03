@@ -283,7 +283,29 @@ try {
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByRole('button', { name: 'Import history', exact: true }).click();
   await page.getByText('No imports recorded yet.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.getByRole('button', { name: 'Spreadsheet', exact: true }).click();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'desktop-order-again.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(importCSV),
+  });
+  await page.getByRole('button', { name: 'Preview import', exact: true }).click();
+  assert.equal(
+    await page
+      .getByRole('combobox', { name: 'When a part already exists', exact: true })
+      .inputValue(),
+    'skip',
+  );
+  assert.equal(
+    await page.getByRole('button', { name: 'Import selected parts', exact: true }).isDisabled(),
+    true,
+  );
+  await page.getByRole('button', { name: 'Add quantities to existing stock', exact: true }).click();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Edit Desktop order A', exact: true }) })
+    .getByText('9 pcs', { exact: true })
+    .waitFor();
   await page.getByRole('button', { name: 'Edit RP2040', exact: true }).click();
   await page.getByRole('button', { name: /^Files & CAD/ }).click();
   const step = await readFile(
@@ -334,7 +356,7 @@ try {
   for (const [name, stock] of [
     ['RP2040', '0 pcs'],
     ['NE555 timer', 'Empty'],
-    ['Desktop order A', '3 pcs'],
+    ['Desktop order A', '9 pcs'],
   ]) {
     await page
       .getByRole('row')

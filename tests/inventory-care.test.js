@@ -129,6 +129,9 @@ describe('file and order import history', () => {
     const reopened = await openDatabase(db.export());
     expect(reopened.records('import')).toEqual([]);
     expect(inspectImport(req.identity, '', reopened.records('import', true)).used.size).toBe(0);
+    expect(() => applyInventoryImport(reopened, { ...req, duplicateMode: 'skip' })).toThrow(
+      'Use “Add quantities to existing stock”',
+    );
     expect(() => applyInventoryImport(reopened, { ...req, acknowledgeExisting: false })).toThrow(
       'new purchase',
     );
