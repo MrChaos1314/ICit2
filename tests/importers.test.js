@@ -3,6 +3,15 @@ import * as XLSX from 'xlsx';
 import { readWorkbook, mapImportRows, prepareImport, exportWorkbook } from '../src/lib/importers';
 import { newComponent } from '../src/lib/model';
 describe('spreadsheet imports', () => {
+  it('ignores retired location columns without losing other imported attributes', () => {
+    const wb = readWorkbook(
+      new TextEncoder().encode('MPN,Quantity,Storage location,Voltage\nTEST,4,Drawer A,3.3 V'),
+    );
+    const [row] = mapImportRows(wb.rows, wb.mapping);
+    expect(row.component.attributes).toEqual([{ name: 'Voltage', value: '3.3 V', help: '' }]);
+    const csv = exportWorkbook([{ ...row.component, location: 'Legacy drawer' }], 'csv');
+    expect(csv).not.toMatch(/location|Legacy drawer/i);
+  });
   it('reads the supplied LCSC order-export layout as UTF-8, including euro and micro symbols', () => {
     const csv =
       'LCSC Part Number,Manufacture Part Number,Manufacturer,Customer NO.,Package,Description,RoHS,Quantity,Unit Price(€),Ext.Price(€),Estimated lead time (business days),Updated lead time,Date Code / Lot No.\nC123456,TEST-MCU,Example,,QFN-16,Test 10µA component,YES,10,1.00,10.00,,,\n';

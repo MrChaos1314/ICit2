@@ -48,14 +48,14 @@ test('refresh fills missing categories in the open editor and library and preser
   ).toBeVisible();
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByLabel('Category', { exact: true })).toHaveValue('Microcontrollers');
-  await page.getByLabel('Storage location', { exact: true }).fill('Drawer R1');
+  await page.getByRole('textbox', { name: /^Package/ }).fill('SOIC-8');
   await page.getByRole('button', { name: 'Save component', exact: true }).click();
   const row = page
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: 'Edit My MCU', exact: true }) });
   await expect(row).toContainText('Microcontrollers');
   await expect(row).toContainText('5 pcs');
-  await expect(row).toContainText('Drawer R1');
+  await expect(row).toContainText('SOIC-8');
   await page.getByRole('button', { name: 'Edit My MCU', exact: true }).click();
   await page.getByLabel('Category', { exact: true }).selectOption('Modules');
   await page.getByRole('button', { name: 'Save component', exact: true }).click();

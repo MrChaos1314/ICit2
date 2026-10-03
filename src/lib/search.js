@@ -13,7 +13,6 @@ export function searchComponents(records, query) {
       'category',
       'package',
       'tags',
-      'location',
       'attributes.name',
       'attributes.value',
       'notes',

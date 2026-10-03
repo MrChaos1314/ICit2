@@ -315,7 +315,7 @@ export default function TransferDialog({
                               {record.deleted
                                 ? 'Deleted'
                                 : record.kind === 'component'
-                                  ? `${stockLabel(record)} · ${record.location || 'No location'}`
+                                  ? stockLabel(record)
                                   : record.kind === 'project'
                                     ? 'BOM project'
                                     : record.kind === 'build'

@@ -8,7 +8,6 @@ export function exampleComponents() {
       category: 'Microcontrollers',
       package: 'QFN-56',
       description: 'Dual-core Arm Cortex-M0+ microcontroller',
-      location: 'A1 · MCU drawer',
       stock: { mode: 'exact', count: 12, lowAt: 5, level: 'Unknown' },
       attributes: [
         {
@@ -26,7 +25,6 @@ export function exampleComponents() {
       category: 'Integrated circuits',
       package: 'SOIC-8',
       description: 'Classic precision timer',
-      location: 'A2 · Timers',
       stock: { mode: 'level', count: 0, lowAt: 5, level: 'A few' },
       tags: ['timer', 'example'],
     },
@@ -36,7 +34,6 @@ export function exampleComponents() {
       category: 'Resistors',
       package: '0603',
       description: 'General-purpose pull-up resistor',
-      location: 'R3 · 0603 strips',
       stock: { mode: 'level', count: 0, lowAt: 5, level: 'Plenty' },
       attributes: [
         {
@@ -57,7 +54,6 @@ export function exampleComponents() {
       category: 'Capacitors',
       package: '0603',
       description: 'Ceramic decoupling capacitor',
-      location: 'C1 · Ceramics',
       stock: { mode: 'level', count: 0, lowAt: 5, level: 'Medium' },
       tags: ['decoupling', 'example'],
       attributes: [

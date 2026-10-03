@@ -67,6 +67,14 @@ describe('SQLite inventory', () => {
     const reopened = await openDatabase(db.export());
     expect(reopened.id).toBe(db.id);
     expect(reopened.attachment(id).data).toEqual(file);
+    expect(reopened.attachmentInfo(id)).toEqual({
+      id,
+      name: 'part.step',
+      kind: '3D model',
+      mime: 'application/octet-stream',
+      size: 5,
+    });
+    expect(reopened.attachmentInfo('missing')).toBeNull();
     expect(reopened.records('component')[0].name).toBe('Component');
     expect(reopened.records('preset')).toHaveLength(1);
     reopened.remove(c);

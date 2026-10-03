@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Download, FileQuestion } from 'lucide-react'
 import { mediaFiles, previewType } from '../lib/preview/files';
 import { download } from '../lib/storage';
 import { Busy, Notice } from './common';
+import ResourceIcon from './ResourceIcon';
 const ModelPreview = lazy(() => import('./ModelPreview'));
 const KicadPreview = lazy(() => import('./KicadPreview'));
 const PdfPreview = lazy(() => import('./PdfPreview'));
@@ -91,6 +92,7 @@ export default function MediaGallery({ files, initialId, preferredSymbol, active
       tabIndex={0}
     >
       <div className="media-nav">
+        <ResourceIcon resource={file} size={20} />
         <button
           type="button"
           className="icon-button"

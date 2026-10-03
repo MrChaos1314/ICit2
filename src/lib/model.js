@@ -114,7 +114,6 @@ export function newComponent(preset = {}) {
     category: preset.category || 'Integrated circuits',
     package: preset.package || '',
     description: '',
-    location: '',
     tags: [],
     stock: { mode: 'level', level: 'Unknown', count: 0, lowAt: 5 },
     attributes: structuredClone(preset.attributes || []),

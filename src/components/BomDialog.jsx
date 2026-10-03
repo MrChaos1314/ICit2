@@ -13,7 +13,7 @@ import {
 } from '../lib/bom';
 
 const describe = (c) =>
-  `${c.name} · ${c.mpn || c.supplierPart || c.package || 'no part number'} · ${stockLabel(c)}${c.location ? ` · ${c.location}` : ''}`;
+  `${c.name} · ${c.mpn || c.supplierPart || c.package || 'no part number'} · ${stockLabel(c)}`;
 const amount = (stock) => (stock.mode === 'exact' ? `${stock.count} pcs` : stock.level);
 
 export default function BomDialog({ db, components, onClose, onSaveProject, onApply }) {

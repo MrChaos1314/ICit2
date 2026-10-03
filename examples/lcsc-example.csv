@@ -1,3 +1,3 @@
-Manufacturer Part Number,Manufacturer,LCSC Part #,Package,Quantity,Description,Location
-NE555DR,Texas Instruments,C7593,SOIC-8,10,Precision timer,Drawer A2
-EXAMPLE-MCU,Example manufacturer,C000000,QFN-48,,Example only - replace with actual product,Drawer B1
+Manufacturer Part Number,Manufacturer,LCSC Part #,Package,Quantity,Description
+NE555DR,Texas Instruments,C7593,SOIC-8,10,Precision timer
+EXAMPLE-MCU,Example manufacturer,C000000,QFN-48,,Example only - replace with actual product

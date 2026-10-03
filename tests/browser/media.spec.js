@@ -155,3 +155,81 @@ test('STEP conversion and SVG viewing stay local; corrupt CAD fails without trap
   await modelReady(page, 'body.step');
   expect(outside).toEqual([]);
 });
+
+test('resource badges identify available types and open matching previews or web links on desktop and mobile', async ({
+  page,
+  context,
+}) => {
+  await setup(page);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('columnheader', { name: 'LOCATION', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit Preview part', exact: true }).click();
+  await expect(page.getByLabel('Storage location', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await page.getByLabel('Attachment type', { exact: true }).selectOption('Other');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Example notes'),
+  });
+  for (const [i, kind] of ['Product', 'CAD resources', 'Reference'].entries()) {
+    await page.getByRole('button', { name: 'Add link', exact: true }).click();
+    await page.getByLabel(`Link ${i + 1} type`, { exact: true }).selectOption(kind);
+    await page
+      .getByLabel(`Link ${i + 1} URL`, { exact: true })
+      .fill(`https://example.com/resource-${i}`);
+  }
+  await page.getByRole('button', { name: 'Add link', exact: true }).click(); // An empty link is not available.
+  await page.getByLabel('Link 4 type', { exact: true }).selectOption('Datasheet');
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  const resources = page.getByRole('group', { name: 'Resources for Preview part', exact: true });
+  await expect(resources.getByRole('button')).toHaveCount(10);
+  for (const label of [
+    'Images',
+    'Datasheets',
+    'Footprints',
+    'Symbols',
+    'Schematics',
+    '3D models',
+    'CAD resources',
+    'Product pages',
+    'Reference links',
+    'Other files',
+  ]) {
+    await expect(
+      resources.getByRole('button', { name: new RegExp(`^${label} for`) }),
+    ).toBeVisible();
+  }
+  await expect(resources.getByRole('button', { name: /^3D models for/ })).toHaveAttribute(
+    'title',
+    '3D models · 2 embedded files',
+  );
+  await expect(resources.getByRole('button', { name: /^Datasheets for/ })).toHaveAttribute(
+    'title',
+    'Datasheets · 1 embedded file',
+  );
+  await page.screenshot({ path: 'test-results/resources-desktop.png', fullPage: true });
+  await resources.getByRole('button', { name: /^Footprints for/ }).click();
+  await expect(
+    page.getByRole('img', { name: 'KiCad preview of pads.kicad_mod', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await resources.getByRole('button', { name: /^Product pages for/ }).click();
+  await expect(page.getByLabel('Link 1 URL', { exact: true })).toHaveValue(
+    'https://example.com/resource-0',
+  );
+  await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(resources.getByRole('button', { name: /^Footprints for/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/resources-mobile.png', fullPage: true });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByLabel('Vault username', { exact: true }).fill('media-user');
+  await page.getByLabel('Vault password', { exact: true }).fill('media-password-123');
+  await page.getByRole('button', { name: 'Unlock inventory' }).click();
+  await expect(resources.getByRole('button')).toHaveCount(10);
+  await resources.getByRole('button', { name: /^Images for/ }).click();
+  await expect(page.getByRole('img', { name: 'Preview of part.png', exact: true })).toBeVisible();
+});

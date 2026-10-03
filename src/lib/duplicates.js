@@ -64,7 +64,7 @@ export function planDuplicateMerge(components, keeperId, options = {}) {
     stock = { ...stock, mode: 'exact', count: options.count };
   else if (options.stockMode === 'level') stock = { ...stock, mode: 'level', level: options.level };
   else if (options.stockMode !== 'keep') throw new Error('Choose how to reconcile stock.');
-  const warnings = ['mpn', 'manufacturer', 'package', 'location']
+  const warnings = ['mpn', 'manufacturer', 'package']
     .filter((field) => new Set(components.map((c) => norm(c[field])).filter(Boolean)).size > 1)
     .map(
       (field) =>
@@ -75,7 +75,7 @@ export function planDuplicateMerge(components, keeperId, options = {}) {
     (i) => `${norm(i.supplier)}:${norm(i.supplierPart)}`,
   );
   const metadata = others.flatMap((c) => [
-    ...['name', 'mpn', 'manufacturer', 'description', 'package', 'location', 'category']
+    ...['name', 'mpn', 'manufacturer', 'description', 'package', 'category']
       .filter((k) => c[k] && c[k] !== keeper[k])
       .map((k) => ({ name: `Merged ${k}`, value: c[k], help: `From ${c.name}` })),
     ...['symbol', 'footprint']
@@ -90,7 +90,6 @@ export function planDuplicateMerge(components, keeperId, options = {}) {
     ...keeper,
     stock,
     countCheck: keeper.countCheck ? { ...keeper.countCheck, confidence: 'unverified' } : undefined,
-    location: options.location ?? keeper.location,
     alternateSuppliers: identities.filter(
       (i) =>
         norm(i.supplier) !== norm(keeper.supplier) ||

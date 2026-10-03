@@ -34,7 +34,7 @@ test('create, add stock/ratings/files, search, export, lock and reopen offline',
   await createVault(page);
   await page.getByRole('button', { name: 'Add component', exact: true }).click();
   await page.getByLabel('Component name *', { exact: true }).fill('SMBJ5.0A');
-  await page.getByLabel('Storage location', { exact: true }).fill('Drawer B2');
+  await expect(page.getByLabel('Storage location', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Stock', exact: true }).click();
   await page.getByRole('button', { name: 'A few', exact: true }).click();
   await page.getByRole('button', { name: 'Attributes', exact: true }).click();
@@ -221,15 +221,13 @@ test('LCSC order categories can be fetched, reviewed, and corrected without chan
     });
   });
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'lcsc-order.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(
-        'LCSC Part Number,Manufacture Part Number,Manufacturer,Package,Description,Quantity,Unit Price(€)\nC111,TEST-MCU,Example,QFN,10µA MCU,10,1.00\nC222,TEST-CAP,Example,0603,Capacitor,6,0.10\nC333,TEST-RES,Example,0603,Resistor,3,0.01',
-      ),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'lcsc-order.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'LCSC Part Number,Manufacture Part Number,Manufacturer,Package,Description,Quantity,Unit Price(€)\nC111,TEST-MCU,Example,QFN,10µA MCU,10,1.00\nC222,TEST-CAP,Example,0603,Capacitor,6,0.10\nC333,TEST-RES,Example,0603,Resistor,3,0.01',
+    ),
+  });
   await page.getByRole('button', { name: 'Preview import', exact: true }).click();
   await expect(page.getByLabel('Row 2 category')).toHaveValue('Other');
   await page.getByRole('button', { name: 'Fetch categories for selected rows' }).click();

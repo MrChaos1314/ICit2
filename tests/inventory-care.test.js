@@ -235,13 +235,13 @@ describe('reviewed duplicate cleanup', () => {
     const db = await openDatabase();
     const aid = db.attach({ name: 'a.pdf', kind: 'Datasheet', data: new Uint8Array([1]) }),
       bid = db.attach({ name: 'b.step', kind: '3D model', data: new Uint8Array([2]) });
-    const a = db.put({ ...part('Kept'), attachmentIds: [aid], location: 'A', notes: 'first' });
+    const a = db.put({ ...part('Kept'), attachmentIds: [aid], description: 'A', notes: 'first' });
     const b = db.put({
       ...part('Duplicate', 8),
       supplier: 'Mouser',
       supplierPart: 'M1',
       attachmentIds: [bid],
-      location: 'B',
+      description: 'B',
       notes: 'second',
       links: [{ id: 'link', kind: 'Product', url: 'https://www.mouser.com/ProductDetail/test' }],
     });
@@ -268,7 +268,7 @@ describe('reviewed duplicate cleanup', () => {
     expect(c.attachmentIds).toEqual([aid, bid]);
     expect(c.notes).toContain('second');
     expect(c.attributes).toContainEqual({
-      name: 'Merged location',
+      name: 'Merged description',
       value: 'B',
       help: 'From Duplicate',
     });

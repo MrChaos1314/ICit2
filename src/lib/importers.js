@@ -14,7 +14,6 @@ export const IMPORT_FIELDS = {
   count: 'Owned quantity',
   level: 'Approximate stock level',
   category: 'Category',
-  location: 'Storage location',
   datasheet: 'Datasheet URL',
   url: 'Product URL',
 };
@@ -60,7 +59,6 @@ const aliases = {
   ],
   level: ['stocklevel', 'approximatelevel', 'level'],
   category: ['category', 'classification', '类别', '分类'],
-  location: ['location', 'storage', 'bin', 'drawer'],
   datasheet: ['datasheet', 'datasheeturl', 'datasheetlink', '数据手册'],
   url: ['url', 'producturl', 'productlink', 'link', '商品链接'],
 };
@@ -187,7 +185,12 @@ export function mapImportRows(rows, mapping, supplier = 'LCSC') {
     const mapped = new Set(Object.values(mapping));
     c.attributes.push(
       ...Object.entries(row.values)
-        .filter(([k, v]) => !mapped.has(k) && v)
+        .filter(
+          ([k, v]) =>
+            !mapped.has(k) &&
+            v &&
+            !['location', 'storagelocation', 'storage', 'bin', 'drawer'].includes(normalize(k)),
+        )
         .map(([name, value]) => ({ name, value, help: '' })),
     );
     return { ...row, component: c, error, selected: !error };
@@ -257,7 +260,6 @@ export function exportWorkbook(components, format = 'xlsx') {
         'Count Confidence': c.countCheck?.confidence || 'unverified',
         'Last Physically Checked': c.countCheck?.date || '',
         'Recheck After Days': c.countCheck?.intervalDays ?? 90,
-        Location: c.location,
         Tags: c.tags.join(', '),
         Datasheet: c.links.find((l) => l.kind === 'Datasheet')?.url || '',
         URL: c.links.find((l) => l.kind === 'Product')?.url || '',

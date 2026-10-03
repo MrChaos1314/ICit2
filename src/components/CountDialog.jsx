@@ -14,7 +14,7 @@ function CountRow({ component, today, onCheck }) {
       <div>
         <strong>{component.name}</strong>
         <p className="small muted">
-          {component.mpn} · {component.location || 'No location'}
+          {component.mpn || component.supplierPart || component.package}
         </p>
         <p className="small">
           {status.label}
@@ -83,42 +83,20 @@ function CountRow({ component, today, onCheck }) {
   );
 }
 export default function CountDialog({ components, today, onCheck, onClose }) {
-  const [location, setLocation] = useState('*'),
-    [dueOnly, setDueOnly] = useState(true),
+  const [dueOnly, setDueOnly] = useState(true),
     [limit, setLimit] = useState(100);
-  const locations = [...new Set(components.map((c) => c.location))].sort();
   const list = components
-    .filter(
-      (c) =>
-        (location === '*' || c.location === location) &&
-        (!dueOnly || countStatus(c, today).needsCheck),
-    )
+    .filter((c) => !dueOnly || countStatus(c, today).needsCheck)
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <Modal
       title="Check physical stock"
-      subtitle="Work through one drawer at a time. Each saved check stays in your encrypted inventory."
+      subtitle="Review and confirm the components you own. Each saved check stays in your encrypted inventory."
       wide
       onClose={onClose}
     >
       <div className="modal-body">
         <div className="form-grid">
-          <Field label="Storage location to check">
-            <select
-              value={location}
-              onChange={(e) => {
-                setLocation(e.target.value);
-                setLimit(100);
-              }}
-            >
-              <option value="*">All locations</option>
-              {locations.map((l) => (
-                <option key={l} value={l}>
-                  {l || 'No location'}
-                </option>
-              ))}
-            </select>
-          </Field>
           <label className="check-label">
             <input
               type="checkbox"

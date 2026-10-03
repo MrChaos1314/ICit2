@@ -4,7 +4,6 @@ import {
   Trash2,
   Upload,
   Download,
-  FileText,
   Info,
   BookmarkPlus,
   Check,
@@ -32,11 +31,13 @@ import { supplierCategoryOrigin, preserveRefreshedCategory } from '../lib/catego
 import CountControls from './CountControls';
 import { preserveRefreshedImages } from '../lib/supplier-images';
 import ImagePreview from './ImagePreview';
+import ResourceIcon from './ResourceIcon';
 import MediaGallery from './MediaGallery';
 import { attachmentKind as detectAttachmentKind } from '../lib/preview/files';
 
 export default function Editor({
   initial,
+  initialTab = 'Details',
   initialFiles = [],
   db,
   presets,
@@ -51,7 +52,7 @@ export default function Editor({
   const [localDraft, setDraft] = useState(() => structuredClone(initial));
   const galleryRef = useRef();
   const [previewId, setPreviewId] = useState(null);
-  const [tab, setTab] = useState('Details'),
+  const [tab, setTab] = useState(initialTab),
     [pending, setPending] = useState(initialFiles),
     [removedImages, setRemovedImages] = useState([]),
     [busy, setBusy] = useState(false),
@@ -266,13 +267,6 @@ export default function Editor({
                     value={draft.package}
                     onChange={(e) => patch({ package: e.target.value })}
                     placeholder="e.g. LQFP-48, SOIC-8, 0603"
-                  />
-                </Field>
-                <Field label="Storage location">
-                  <input
-                    value={draft.location}
-                    onChange={(e) => patch({ location: e.target.value })}
-                    placeholder="e.g. Drawer A3 · Bin 12"
                   />
                 </Field>
                 <Field label="Supplier">
@@ -682,7 +676,11 @@ export default function Editor({
               <div className="attachment-list">
                 {[...existingAttachments, ...pending].map((a) => (
                   <div className="attachment" key={a.id}>
-                    {a.kind === 'Image' ? <ImagePreview file={a} /> : <FileText size={20} />}
+                    {a.kind === 'Image' ? (
+                      <ImagePreview file={a} />
+                    ) : (
+                      <ResourceIcon resource={a} size={20} />
+                    )}
                     <div>
                       <strong>{a.name}</strong>
                       <small>
@@ -745,6 +743,7 @@ export default function Editor({
               {draft.links.map((l, i) => (
                 <div className="link-editor" key={l.id}>
                   <div className="inline-form">
+                    <ResourceIcon resource={l} />
                     <select
                       aria-label={`Link ${i + 1} type`}
                       value={l.kind}

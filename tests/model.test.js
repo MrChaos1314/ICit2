@@ -10,7 +10,7 @@ import {
 } from '../src/lib/model';
 import { searchComponents } from '../src/lib/search';
 describe('inventory records and merge safety', () => {
-  const make = () => revision({ ...newComponent(), name: 'STM32F103', location: 'A1' });
+  const make = () => revision({ ...newComponent(), name: 'STM32F103', tags: ['prototyping'] });
   it('keeps qualitative quantities separate and validates exact counts', () => {
     const c = make();
     c.stock.level = 'A few';
@@ -25,7 +25,7 @@ describe('inventory records and merge safety', () => {
   });
   it('recognizes sequential changes without comparing device clocks', () => {
     const original = make(),
-      later = revision({ ...original, location: 'B2', updatedAt: '2000-01-01' }, original);
+      later = revision({ ...original, notes: 'Updated notes', updatedAt: '2000-01-01' }, original);
     expect(mergePlan([original], [later])).toEqual({ updates: [later], conflicts: [] });
     expect(mergePlan([later], [original])).toEqual({ updates: [], conflicts: [] });
     expect(mergePlan([original], [original])).toEqual({ updates: [], conflicts: [] });
@@ -49,12 +49,12 @@ describe('inventory records and merge safety', () => {
     expect(mergePlan([local], [deleted]).conflicts).toHaveLength(1);
     expect(mergePlan([original], [deleted]).updates[0].deleted).toBe(true);
   });
-  it('fuzzy-searches part numbers, ratings, and storage locations', () => {
+  it('fuzzy-searches part numbers, ratings, and tags', () => {
     const c = { ...make(), attributes: [{ name: 'Clamping voltage', value: '9.2 V at 1 A' }] };
     expect(searchComponents([c], 'STM32F1033')).toEqual([c]);
     expect(searchComponents([c], 'clamping')).toEqual([c]);
     expect(searchComponents([c], '9.2 V')).toEqual([c]);
-    expect(searchComponents([c], 'A1')).toEqual([c]);
+    expect(searchComponents([c], 'prototyping')).toEqual([c]);
     expect(searchComponents([c], 'absolutely unrelated')).toEqual([]);
   });
   it('rejects executable link schemes and embedded credentials', () => {

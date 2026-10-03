@@ -90,7 +90,7 @@ test('old orders can be registered without adding stock', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('Registered without changing stock');
 });
 
-test('drawer count checklist persists confidence, supports estimates, and returns overdue or changed stock for review', async ({
+test('physical count checklist persists confidence, supports estimates, and returns overdue or changed stock for review', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-10-03T12:00:00'));
@@ -99,15 +99,14 @@ test('drawer count checklist persists confidence, supports estimates, and return
   await page.getByRole('button', { name: 'Import selected parts', exact: true }).click();
   await expect(row(page, 'Part A')).toContainText('Unverified count');
   await page.getByRole('button', { name: 'Check physical stock', exact: true }).click();
-  await page
-    .getByRole('combobox', { name: 'Storage location to check', exact: true })
-    .selectOption('Drawer A');
-  await expect(page.getByLabel('Count Part B', { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('combobox', { name: 'Storage location to check', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel('Count Part B', { exact: true })).toBeVisible();
   await page.getByLabel('Counted quantity for Part A', { exact: true }).fill('7');
   await page.getByRole('button', { name: 'Save check for Part A', exact: true }).click();
-  await expect(
-    page.getByText('No components need checking in this view.', { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByLabel('Count Part A', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Count Part B', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(row(page, 'Part A')).toContainText('7 pcs');
   await expect(row(page, 'Part A')).toContainText('Verified count');
@@ -138,7 +137,7 @@ test('duplicate cleanup previews a kept count and preserves attachments from the
   await create(page);
   await preview(
     page,
-    'LCSC Part Number,MPN,Name,Quantity,Location\nC111,TEST1,Part A,5,Drawer A\nC111,TEST1,Part Copy,5,Drawer B',
+    'LCSC Part Number,MPN,Name,Quantity,Package\nC111,TEST1,Part A,5,SOIC-8\nC111,TEST1,Part Copy,5,DIP-8',
   );
   await page
     .getByRole('combobox', { name: 'When a part already exists', exact: true })
@@ -157,7 +156,7 @@ test('duplicate cleanup previews a kept count and preserves attachments from the
   await expect(
     page.getByRole('combobox', { name: 'Stock after merging', exact: true }),
   ).toHaveValue('keep');
-  await expect(page.getByRole('dialog')).toContainText('Different location values');
+  await expect(page.getByRole('dialog')).toContainText('Different package values');
   await expect(
     page.getByRole('button', { name: 'Merge reviewed duplicates', exact: true }),
   ).toBeDisabled();

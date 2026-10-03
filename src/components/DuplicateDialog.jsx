@@ -56,7 +56,7 @@ function Review({ group, onMerge, onBack }) {
           </label>
           <p>
             {c.mpn || 'No MPN'} · {c.manufacturer || 'No manufacturer'} ·{' '}
-            {c.package || 'No package'} · {stockLabel(c)} · {c.location || 'No location'}
+            {c.package || 'No package'} · {stockLabel(c)}
           </p>
           <small>
             {c.supplier} {c.supplierPart} · {c.attachmentIds.length} local files · {c.links.length}{' '}
@@ -124,8 +124,7 @@ function Review({ group, onMerge, onBack }) {
         <div className="merge-preview">
           <h3>Merge preview</h3>
           <p>
-            <strong>{plan.component.name}</strong> · {stockLabel(plan.component)} ·{' '}
-            {plan.component.location || 'No location'}
+            <strong>{plan.component.name}</strong> · {stockLabel(plan.component)}
           </p>
           <p>
             {plan.component.attachmentIds.length} local files · {plan.component.links.length} links
@@ -135,10 +134,9 @@ function Review({ group, onMerge, onBack }) {
             <Notice key={w}>{w}</Notice>
           ))}
           <p className="small muted">
-            The chosen record keeps its main details. Other notes, attributes, locations, supplier
-            references, links, and files are retained. Saved BOM selections follow the kept record
-            and need review; past build receipts remain unchanged. Count confidence becomes
-            unverified.
+            The chosen record keeps its main details. Other notes, attributes, supplier references,
+            links, and files are retained. Saved BOM selections follow the kept record and need
+            review; past build receipts remain unchanged. Count confidence becomes unverified.
           </p>
         </div>
       )}

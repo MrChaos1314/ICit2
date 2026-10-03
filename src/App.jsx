@@ -12,8 +12,6 @@ import {
   Cpu,
   CircuitBoard,
   FolderOpen,
-  MapPin,
-  FileText,
   ArrowUpDown,
   X,
   Menu,
@@ -23,7 +21,6 @@ import {
   HardDrive,
   BookmarkPlus,
   Trash2,
-  Image as ImageIcon,
   Minus,
   ExternalLink,
   ClipboardList,
@@ -59,6 +56,8 @@ import { applyDuplicateMerge } from './lib/duplicates';
 import CountDialog from './components/CountDialog';
 import DuplicateDialog from './components/DuplicateDialog';
 import MediaGallery from './components/MediaGallery';
+import ResourceSummary from './components/ResourceSummary';
+import ResourceIcon from './components/ResourceIcon';
 
 function Thumbnail({ component, db }) {
   const [src, setSrc] = useState('');
@@ -95,7 +94,8 @@ export default function App() {
     [modal, setModal] = useState(null),
     [editing, setEditing] = useState(null),
     [editingFiles, setEditingFiles] = useState([]),
-    [mediaId, setMediaId] = useState(null);
+    [mediaId, setMediaId] = useState(null),
+    [editorTab, setEditorTab] = useState('Details');
   const [query, setQuery] = useState(''),
     [category, setCategory] = useState('All components'),
     [scope, setScope] = useState('inventory'),
@@ -297,11 +297,7 @@ export default function App() {
     );
     if (!query)
       list = [...list].sort((a, b) =>
-        sort === 'name'
-          ? a.name.localeCompare(b.name)
-          : sort === 'location'
-            ? a.location.localeCompare(b.location)
-            : b.updatedAt.localeCompare(a.updatedAt),
+        sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt),
       );
     return list;
   }, [components, query, category, scope, stockFilter, sort, today]);
@@ -326,7 +322,8 @@ export default function App() {
     setCategory(newCategory);
     setMobileNav(false);
   };
-  const edit = (c) => {
+  const edit = (c, tab = 'Details') => {
+    setEditorTab(tab);
     setEditingFiles([]);
     setEditing(c);
     setModal('editor');
@@ -605,7 +602,7 @@ export default function App() {
                 <input
                   ref={searchRef}
                   aria-label="Search components"
-                  placeholder="Search parts, ratings, packages, or locations…"
+                  placeholder="Search parts, ratings, packages, or tags…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -637,7 +634,6 @@ export default function App() {
               >
                 <option value="recent">Recently updated</option>
                 <option value="name">Name A–Z</option>
-                <option value="location">Storage location</option>
               </select>
             </div>
             <div className="results-bar">
@@ -661,7 +657,7 @@ export default function App() {
               <div className="asset-grid">
                 {assets.map((a, i) => (
                   <article className="asset-card" key={`${a.id}-${i}`}>
-                    {a.kind === 'Image' ? <ImageIcon size={24} /> : <FileText size={24} />}
+                    <ResourceIcon resource={a} size={24} />
                     <strong>{a.name}</strong>
                     <span>
                       {a.kind} · {a.data ? 'Embedded' : 'Web link'}
@@ -710,7 +706,6 @@ export default function App() {
                         <th>COMPONENT</th>
                         <th>CATEGORY / PACKAGE</th>
                         <th>STOCK</th>
-                        <th>LOCATION</th>
                         <th>RESOURCES</th>
                         <th>
                           <span className="sr-only">Open component</span>
@@ -806,27 +801,13 @@ export default function App() {
                               {countStatus(c, today).label}
                             </small>
                           </td>
-                          <td>
-                            <span className="location-text">
-                              {c.location ? (
-                                <>
-                                  <MapPin size={13} />
-                                  {c.location}
-                                </>
-                              ) : (
-                                <span className="muted">Not assigned</span>
-                              )}
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              className="resource-count"
-                              onClick={() => edit(c)}
-                              aria-label={`Resources for ${c.name}`}
-                            >
-                              <FileText size={16} />
-                              {c.links.length + c.attachmentIds.length || '—'}
-                            </button>
+                          <td className="resources-cell">
+                            <ResourceSummary
+                              component={c}
+                              db={vault.db}
+                              onPreview={(id) => viewMedia(c, id)}
+                              onFiles={() => edit(c, 'Files & CAD')}
+                            />
                           </td>
                           <td>
                             <button
@@ -921,6 +902,7 @@ export default function App() {
       {modal === 'editor' && (
         <Editor
           initial={editing}
+          initialTab={editorTab}
           initialFiles={editingFiles}
           db={vault.db}
           presets={presets}
@@ -974,6 +956,7 @@ export default function App() {
           onClose={closeModal}
           onDraft={(c, message, files = []) => {
             setEditing(c);
+            setEditorTab('Details');
             setEditingFiles(files);
             setModal('editor');
             setNotice(message);

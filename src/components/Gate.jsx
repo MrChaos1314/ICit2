@@ -116,8 +116,8 @@ export default function Gate({ onOpen }) {
             in order.
           </h1>
           <p>
-            From that one mystery IC to a drawer full of 0603s. Find what you have. Know where it
-            lives.
+            From that one mystery IC to a drawer full of 0603s. Find what you have. Know what you
+            can build.
           </p>
           <div className="gate-points">
             <span>
@@ -135,7 +135,7 @@ export default function Gate({ onOpen }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.7</span>
+          ICit2 <span>Component library · v0.8</span>
         </div>
       </section>
       <section className="gate-form-wrap">

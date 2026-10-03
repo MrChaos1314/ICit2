@@ -116,6 +116,17 @@ export async function openDatabase(bytes) {
           stmt.free();
         }
       },
+      attachmentInfo(id) {
+        const stmt = db.prepare(
+          'SELECT id, name, mime, kind, length(data) AS size FROM attachments WHERE id=?',
+        );
+        stmt.bind([id]);
+        try {
+          return stmt.step() ? stmt.getAsObject() : null;
+        } finally {
+          stmt.free();
+        }
+      },
       attachments() {
         const stmt = db.prepare('SELECT * FROM attachments');
         const rows = [];
