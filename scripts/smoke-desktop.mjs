@@ -301,8 +301,34 @@ try {
   await page.getByRole('button', { name: 'Previous media', exact: true }).press('ArrowRight');
   await page.getByRole('img', { name: /^Preview of Product image / }).waitFor();
   assert.deepEqual(errors, []);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Select RP2040', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Select NE555 timer', exact: true }).check();
+  await page.getByRole('button', { name: 'Mark out of stock', exact: true }).click();
+  await page.getByRole('button', { name: 'Mark 2 out of stock', exact: true }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
+  await page.getByLabel('Vault username', { exact: true }).fill('desktop-test');
+  await page.getByLabel('Vault password', { exact: true }).fill('desktop-test-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory', exact: true }).click();
+  for (const [name, stock] of [
+    ['RP2040', '0 pcs'],
+    ['NE555 timer', 'Empty'],
+    ['Desktop order A', '3 pcs'],
+  ]) {
+    await page
+      .getByRole('row')
+      .filter({ has: page.getByRole('checkbox', { name: `Select ${name}`, exact: true }) })
+      .getByText(stock, { exact: true })
+      .waitFor();
+  }
+  assert.equal(
+    await page.getByRole('checkbox', { name: 'Select RP2040', exact: true }).isChecked(),
+    false,
+  );
+  assert.deepEqual(errors, []);
   console.log(
-    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen, media navigation, KiCad/PDF/STEP previews.',
+    'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened.',
   );
 } finally {
   await app?.close();

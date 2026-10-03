@@ -58,6 +58,8 @@ import DuplicateDialog from './components/DuplicateDialog';
 import MediaGallery from './components/MediaGallery';
 import ResourceSummary from './components/ResourceSummary';
 import ResourceIcon from './components/ResourceIcon';
+import BulkStockDialog from './components/BulkStockDialog';
+import { markOutOfStock } from './lib/bulk-stock';
 
 function Thumbnail({ component, db }) {
   const [src, setSrc] = useState('');
@@ -101,6 +103,8 @@ export default function App() {
     [scope, setScope] = useState('inventory'),
     [stockFilter, setStockFilter] = useState('all'),
     [sort, setSort] = useState('recent');
+  const [selectedIds, setSelectedIds] = useState(() => new Set()),
+    [bulkSelection, setBulkSelection] = useState([]);
   const [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [saving, setSaving] = useState(false),
@@ -127,6 +131,8 @@ export default function App() {
     setError('');
     setNotice('');
     setFileProblem(false);
+    setSelectedIds(new Set());
+    setBulkSelection([]);
     dirty.current = false;
     locking.current = false;
   };
@@ -234,6 +240,8 @@ export default function App() {
       setEditingFiles([]);
       setModal(null);
       setEditing(null);
+      setSelectedIds(new Set());
+      setBulkSelection([]);
       setError('');
       setNotice('');
     } catch (e) {
@@ -285,6 +293,7 @@ export default function App() {
   }, [vault]);
   useEffect(() => {
     setLimit(100);
+    setSelectedIds(new Set());
   }, [query, category, scope, stockFilter]);
   const components = useMemo(() => vault?.db.records('component') || [], [vault, version]);
   const presets = useMemo(() => vault?.db.records('preset') || [], [vault, version]);
@@ -301,6 +310,7 @@ export default function App() {
       );
     return list;
   }, [components, query, category, scope, stockFilter, sort, today]);
+  const selectedComponents = filtered.filter((c) => selectedIds.has(c.id));
   const assets = useMemo(() => {
     if (!vault || scope !== 'files') return [];
     const rows = [];
@@ -653,6 +663,31 @@ export default function App() {
                   : 'A little order. A lot more making.'}
               </span>
             </div>
+            {scope !== 'files' && selectedComponents.length > 0 && (
+              <div
+                className="selection-toolbar"
+                role="region"
+                aria-label="Selected component actions"
+              >
+                <div aria-live="polite">
+                  <strong>{selectedComponents.length} selected</strong>
+                  <small>From the current search and filters</small>
+                </div>
+                <button
+                  className="button secondary"
+                  disabled={saving}
+                  onClick={() => {
+                    setBulkSelection(selectedComponents);
+                    setModal('bulk-stock');
+                  }}
+                >
+                  Mark out of stock
+                </button>
+                <button className="text-button" onClick={() => setSelectedIds(new Set())}>
+                  Clear selection
+                </button>
+              </div>
+            )}
             {scope === 'files' ? (
               <div className="asset-grid">
                 {assets.map((a, i) => (
@@ -703,7 +738,28 @@ export default function App() {
                   <table className="inventory-table">
                     <thead>
                       <tr>
-                        <th>COMPONENT</th>
+                        <th>
+                          <label className="component-selection-heading">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select all ${filtered.length} matching components`}
+                              title="Select all components matching the current search and filters, including rows not yet shown"
+                              checked={selectedComponents.length === filtered.length}
+                              ref={(node) => {
+                                if (node)
+                                  node.indeterminate =
+                                    selectedComponents.length > 0 &&
+                                    selectedComponents.length < filtered.length;
+                              }}
+                              onChange={(e) =>
+                                setSelectedIds(
+                                  new Set(e.target.checked ? filtered.map((c) => c.id) : []),
+                                )
+                              }
+                            />
+                            COMPONENT
+                          </label>
+                        </th>
                         <th>CATEGORY / PACKAGE</th>
                         <th>STOCK</th>
                         <th>RESOURCES</th>
@@ -714,9 +770,27 @@ export default function App() {
                     </thead>
                     <tbody>
                       {filtered.slice(0, limit).map((c) => (
-                        <tr key={c.id}>
+                        <tr
+                          key={c.id}
+                          className={selectedIds.has(c.id) ? 'component-selected' : ''}
+                        >
                           <td>
                             <div className="component-title">
+                              <label className="component-select">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${c.name}`}
+                                  checked={selectedIds.has(c.id)}
+                                  onChange={(e) =>
+                                    setSelectedIds((ids) => {
+                                      const next = new Set(ids);
+                                      if (e.target.checked) next.add(c.id);
+                                      else next.delete(c.id);
+                                      return next;
+                                    })
+                                  }
+                                />
+                              </label>
                               <button
                                 className="thumbnail-trigger"
                                 aria-label={`View media for ${c.name}`}
@@ -872,6 +946,22 @@ export default function App() {
           </footer>
         </main>
       </div>
+      {modal === 'bulk-stock' && (
+        <BulkStockDialog
+          components={bulkSelection}
+          onClose={closeModal}
+          onApply={async (reviewed) => {
+            markOutOfStock(vault.db, reviewed);
+            await changed();
+            setSelectedIds(new Set());
+            setBulkSelection([]);
+            closeModal();
+            setNotice(
+              `${reviewed.length} components marked out of stock. Their details and resources are still in your library.`,
+            );
+          }}
+        />
+      )}
       {modal === 'media' && (
         <Modal
           title={`Media · ${editing.name}`}

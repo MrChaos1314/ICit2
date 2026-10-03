@@ -176,3 +176,123 @@ test('duplicate cleanup previews a kept count and preserves attachments from the
   await page.getByRole('button', { name: /^Files & CAD/ }).click();
   await expect(page.getByText('duplicate-datasheet.pdf', { exact: true })).toBeVisible();
 });
+
+test('multi-selection reviews exact and approximate stock, cancels safely, and persists only selected changes offline', async ({
+  page,
+  context,
+}) => {
+  await create(page);
+  await preview(page, `${order}\nC333,TEST3,Spare,13,`);
+  await page.getByRole('button', { name: 'Import selected parts', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Part B', exact: true }).click();
+  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await page.getByRole('button', { name: 'Approximate level', exact: true }).click();
+  await page.getByRole('button', { name: 'Plenty', exact: true }).click();
+  await page.getByRole('button', { name: /^Files & CAD/ }).click();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'kept.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\nBulk stock resource fixture'),
+  });
+  await page.getByRole('button', { name: 'Save component', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Select Part A', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Select Part B', exact: true }).check();
+  expect(
+    await page
+      .getByRole('checkbox', { name: 'Select all 3 matching components', exact: true })
+      .evaluate((el) => el.indeterminate),
+  ).toBe(true);
+  const actions = page.getByRole('region', { name: 'Selected component actions', exact: true });
+  await expect(actions).toContainText('2 selected');
+  await page.getByRole('button', { name: 'Mark out of stock', exact: true }).click();
+  const review = page.getByRole('list', { name: 'Stock changes to apply', exact: true });
+  await expect(review).toContainText('5 pcs → 0 pcs');
+  await expect(review).toContainText('Plenty → Empty');
+  await expect(review).not.toContainText('Spare');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row(page, 'Part A')).toContainText('5 pcs');
+  await expect(row(page, 'Part B')).toContainText('Plenty');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('checkbox', { name: 'Select Part A', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/bulk-selection-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Mark out of stock', exact: true }).click();
+  await page.screenshot({ path: 'test-results/bulk-review-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Mark 2 out of stock', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The mobile edit button is hidden; select the row through its retained checkbox.
+  const mobileRow = (name) =>
+    page
+      .getByRole('row')
+      .filter({ has: page.getByRole('checkbox', { name: `Select ${name}`, exact: true }) });
+  await expect(mobileRow('Part A')).toContainText('0 pcs');
+  await expect(mobileRow('Part B')).toContainText('Empty');
+  await expect(mobileRow('Spare')).toContainText('13 pcs');
+  await expect(actions).toHaveCount(0);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByLabel('Vault username', { exact: true }).fill('care-user');
+  await page.getByLabel('Vault password', { exact: true }).fill('inventory-care-passphrase');
+  await page.getByRole('button', { name: 'Unlock inventory', exact: true }).click();
+  await expect(mobileRow('Part A')).toContainText('0 pcs');
+  await expect(mobileRow('Part B')).toContainText('Empty');
+  await expect(mobileRow('Spare')).toContainText('13 pcs');
+  await expect(
+    page.getByRole('checkbox', { name: 'Select Part A', exact: true }),
+  ).not.toBeChecked();
+  await expect(
+    page
+      .getByRole('group', { name: 'Resources for Part B', exact: true })
+      .getByRole('button', { name: /^Datasheets for/ }),
+  ).toBeVisible();
+});
+
+test('select all covers unloaded matches, supports deselection, and clears when filters change', async ({
+  page,
+}) => {
+  await create(page);
+  await preview(
+    page,
+    'LCSC Part Number,MPN,Name,Quantity\n' +
+      Array.from(
+        { length: 105 },
+        (_, i) => `C${1000 + i},TEST${i},Batch ${String(i).padStart(3, '0')},5`,
+      ).join('\n'),
+  );
+  await page.getByRole('button', { name: 'Import selected parts', exact: true }).click();
+  const all = page.getByRole('checkbox', {
+    name: 'Select all 105 matching components',
+    exact: true,
+  });
+  await all.check();
+  const actions = page.getByRole('region', { name: 'Selected component actions', exact: true });
+  await expect(actions).toContainText('105 selected');
+  await expect(page.locator('.component-select input')).toHaveCount(100);
+  await page.getByRole('button', { name: 'Show 100 more', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Select Batch 104', exact: true })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Select Batch 104', exact: true }).uncheck();
+  await expect(actions).toContainText('104 selected');
+  await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
+  await expect(actions).toHaveCount(0);
+  await all.check();
+  await page.getByLabel('Filter stock mode', { exact: true }).selectOption('exact');
+  await expect(all).not.toBeChecked();
+  await expect(actions).toHaveCount(0);
+  await all.check();
+  await page.getByLabel('Search components', { exact: true }).fill('Batch 000');
+  await expect(actions).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+  await all.check();
+  await page.getByLabel('Sort components', { exact: true }).selectOption('name');
+  await expect(actions).toContainText('105 selected');
+  await page.getByRole('button', { name: 'Mark out of stock', exact: true }).click();
+  await expect(
+    page.getByRole('list', { name: 'Stock changes to apply', exact: true }).getByRole('listitem'),
+  ).toHaveCount(105);
+  await page.getByRole('button', { name: 'Mark 105 out of stock', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show 100 more', exact: true }).click();
+  await expect(row(page, 'Batch 104')).toContainText('0 pcs');
+  await expect(page.locator('.inventory-table .stock-badge')).toHaveText(Array(105).fill('0 pcs'));
+});

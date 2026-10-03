@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { footprint, symbols, schematic, png, pdf, obj, stl } from '../fixtures/media';
 
-async function setup(page, extra = []) {
+async function setup(page, extra = [], holdUploads = false) {
   await page.goto('/');
   await page.getByLabel('Vault username', { exact: true }).fill('media-user');
   await page.getByLabel('Choose a password', { exact: true }).fill('media-password-123');
@@ -22,6 +22,20 @@ async function setup(page, extra = []) {
     ['legacy.SchDoc', 'example unsupported format'],
     ...extra,
   ];
+  if (holdUploads)
+    await page.evaluate(() => {
+      const original = File.prototype.arrayBuffer;
+      const gate = new Promise((resolve) => {
+        window.__resumeUploads = () => {
+          File.prototype.arrayBuffer = original;
+          resolve();
+        };
+      });
+      File.prototype.arrayBuffer = async function () {
+        await gate;
+        return original.call(this);
+      };
+    });
   await page.locator('input[type=file]').setInputFiles(
     files.map(([name, data]) => ({
       name,
@@ -29,6 +43,12 @@ async function setup(page, extra = []) {
       buffer: Buffer.isBuffer(data) ? data : Buffer.from(data),
     })),
   );
+  if (holdUploads) {
+    await expect(page.locator('button[type=submit]')).toBeDisabled();
+    await page.locator('form').evaluate((form) => form.requestSubmit());
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.evaluate(() => window.__resumeUploads());
+  }
   await page.getByRole('button', { name: 'Save component', exact: true }).click();
   await page.getByRole('button', { name: 'View media for Preview part', exact: true }).click();
 }
@@ -160,7 +180,7 @@ test('resource badges identify available types and open matching previews or web
   page,
   context,
 }) => {
-  await setup(page);
+  await setup(page, [], true);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: 'LOCATION', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit Preview part', exact: true }).click();

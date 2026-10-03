@@ -1296,6 +1296,75 @@ small {
   color: #65735b;
   font-size: 0.8rem;
 }
+.selection-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 20px;
+  background: #f0f5e8;
+  border-bottom: 1px solid #dce6cf;
+}
+.selection-toolbar > div {
+  flex: 1 1 160px;
+}
+.selection-toolbar small {
+  display: block;
+  margin-top: 4px;
+  color: #61714f;
+}
+.component-selection-heading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+.component-select {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 36px;
+  cursor: pointer;
+}
+.component-select input,
+.component-selection-heading input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #315b43;
+  cursor: pointer;
+}
+.inventory-table .component-selected {
+  background: #f3f7ec;
+}
+.bulk-stock-review {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.bulk-stock-review li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e5eadf;
+}
+.bulk-stock-review li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bulk-stock-review small {
+  display: block;
+  margin-top: 4px;
+}
+.bulk-stock-review li > span {
+  flex-shrink: 0;
+}
 .results-bar strong {
   font-weight: 550;
   color: #5a6b4e;
@@ -2775,6 +2844,19 @@ small {
   }
   .inventory-table .component-title small {
     max-width: 135px;
+  }
+  .inventory-table .component-name {
+    overflow-wrap: anywhere;
+  }
+  .inventory-table .component-select {
+    min-width: 24px;
+  }
+  .selection-toolbar {
+    padding: 12px;
+    gap: 12px;
+  }
+  .selection-toolbar > div {
+    flex-basis: 100%;
   }
   .inventory-table td {
     padding-right: 9px;

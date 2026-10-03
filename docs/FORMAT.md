@@ -50,3 +50,5 @@ Readable JSON export is an interchange report, not an encrypted backup and not c
 ICit2 0.7 adds read-only media previews without changing the encrypted envelope, tables, or attachment representation. Viewer selection, zoom, camera, parsed geometry, and worker state are transient and are not written into the inventory. Previewing does not modify component revisions or owned stock.
 
 ICit2 0.8 removes storage-location controls and spreadsheet fields. Legacy `location` values in existing records remain inert for compatibility; opening a vault does not rewrite its history. Resource badges are derived from existing attachment metadata and valid web links, without downloading files or changing records.
+
+ICit2 0.9 keeps multi-selection transient. Bulk out-of-stock changes use ordinary component revisions in one SQLite transaction, retain exact/approximate stock modes, and keep attachments and supplier data. The review checks selected stock for changes or deletion before applying; concurrent non-stock metadata is preserved. Quantity changes follow the existing physical-count confidence and warning rules.

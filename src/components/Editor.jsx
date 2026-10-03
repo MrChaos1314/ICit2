@@ -96,6 +96,7 @@ export default function Editor({
       });
   };
   const addFiles = async (e) => {
+    setBusy(true);
     setError('');
     try {
       const entries = [];
@@ -112,6 +113,7 @@ export default function Editor({
       setError(err.message);
     } finally {
       e.target.value = '';
+      setBusy(false);
     }
   };
   const embed = async (url, kind, name, expectedSymbol) => {
@@ -149,6 +151,7 @@ export default function Editor({
   };
   const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setError('');
     setBusy(true);
     try {
@@ -670,7 +673,13 @@ export default function Editor({
                 <label className="button secondary">
                   <Upload size={16} />
                   Attach local files
-                  <input type="file" multiple className="sr-only" onChange={addFiles} />
+                  <input
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    disabled={busy}
+                    onChange={addFiles}
+                  />
                 </label>
               </div>
               <div className="attachment-list">

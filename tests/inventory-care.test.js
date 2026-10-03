@@ -22,6 +22,7 @@ import {
 } from '../src/lib/import-history';
 import { checkCount, countStatus } from '../src/lib/counting';
 import { duplicateGroups, planDuplicateMerge, applyDuplicateMerge } from '../src/lib/duplicates';
+import { markOutOfStock } from '../src/lib/bulk-stock';
 
 const header = 'LCSC Part Number,Manufacturer Part Number,Manufacturer,Quantity';
 const csv = `${header}\nC111,TEST1,Maker,10\nC222,TEST2,Maker,20`;
@@ -45,6 +46,72 @@ const part = (name = 'Part', count = 5) => ({
   manufacturer: 'Maker',
   package: 'SOIC-8',
   stock: { mode: 'exact', count, lowAt: 2, level: 'Unknown' },
+});
+
+describe('bulk owned-stock changes', () => {
+  it('empties exact and approximate stock while retaining resources, supplier data and unselected parts', async () => {
+    const db = await openDatabase();
+    const id = db.attach({ name: 'part.pdf', kind: 'Datasheet', data: new Uint8Array([1, 2]) });
+    const a = db.put(
+      checkCount({ ...part('Exact'), attachmentIds: [id] }, '2026-10-03', '2026-10-03'),
+    );
+    const b = db.put({
+      ...part('Approximate', 99),
+      stock: { ...part().stock, mode: 'level', count: 99, level: 'Plenty' },
+    });
+    const spare = db.put(part('Unselected', 13));
+    // A supplier refresh during review should survive a stock-only update.
+    const fresh = db.put({
+      ...a,
+      description: 'Latest details',
+      supplierData: { LCSC: { availability: 'In stock', quantity: 500 } },
+    });
+    expect(markOutOfStock(db, [a, a, b])).toBe(2);
+    const records = new Map(db.records('component').map((c) => [c.id, c]));
+    expect(records.get(a.id)).toMatchObject({
+      description: fresh.description,
+      stock: { mode: 'exact', count: 0, lowAt: 2 },
+      attachmentIds: [id],
+      supplierData: fresh.supplierData,
+      countCheck: { confidence: 'unverified' },
+    });
+    expect(records.get(a.id).revision).not.toBe(a.revision);
+    expect(records.get(b.id).stock).toMatchObject({ mode: 'level', count: 0, level: 'Empty' });
+    expect(records.get(spare.id)).toEqual(spare);
+    expect(db.attachment(id).data).toEqual(new Uint8Array([1, 2]));
+    const empty = records.get(a.id);
+    expect(markOutOfStock(db, [empty])).toBe(0);
+    expect(db.records('component').find((c) => c.id === a.id).revision).toBe(empty.revision);
+    const reopened = await openDatabase(db.export());
+    expect(reopened.records('component')).toEqual(db.records('component'));
+    reopened.close();
+    db.close();
+  });
+  it('rejects stale quantities or removed components before touching any selected stock', async () => {
+    const db = await openDatabase(),
+      a = db.put(part('A')),
+      b = db.put(part('B'));
+    const changed = db.put({ ...b, stock: { ...b.stock, count: 8 } });
+    expect(() => markOutOfStock(db, [a, b])).toThrow('stock changed');
+    expect(db.records('component').find((c) => c.id === a.id)).toEqual(a);
+    db.remove(changed);
+    expect(() => markOutOfStock(db, [a, changed])).toThrow('removed');
+    expect(db.records('component')).toEqual([a]);
+    db.close();
+  });
+  it('rolls back the whole batch if a later write fails', async () => {
+    const db = await openDatabase(),
+      a = db.put(part('A')),
+      b = db.put(part('B'));
+    const put = db.put;
+    db.put = (record) => {
+      if (record.id === b.id) throw new Error('Write failed');
+      return put(record);
+    };
+    expect(() => markOutOfStock(db, [a, b])).toThrow('Write failed');
+    expect(db.records('component')).toEqual([a, b]);
+    db.close();
+  });
 });
 
 describe('file and order import history', () => {
