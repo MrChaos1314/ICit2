@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { X, LoaderCircle, Info, ExternalLink, Cpu } from 'lucide-react';
+import { X, LoaderCircle, Info, ExternalLink } from 'lucide-react';
 import { safeUrl } from '../lib/model';
 
 export function Modal({ title, subtitle, children, onClose, wide = false, className = '' }) {
@@ -112,7 +112,7 @@ export function Brand({ large = false }) {
   return (
     <div className={`brand ${large ? 'large' : ''}`}>
       <span className="brand-icon">
-        <Cpu size={large ? 30 : 24} />
+        <img src="./icon.svg" alt="Circuit eye with a 2-shaped pupil highlight" />
       </span>
       <span>
         ICit<span className="brand-two">2</span>

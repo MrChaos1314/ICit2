@@ -58,6 +58,9 @@ import DuplicateDialog from './components/DuplicateDialog';
 import MediaGallery from './components/MediaGallery';
 import ResourceSummary from './components/ResourceSummary';
 import ResourceIcon from './components/ResourceIcon';
+import SidebarGroup from './components/SidebarGroup';
+import LibraryRefreshDialog from './components/LibraryRefreshDialog';
+import { useLibraryRefresh } from './lib/useLibraryRefresh';
 import BulkStockDialog from './components/BulkStockDialog';
 import { markOutOfStock } from './lib/bulk-stock';
 import CadMatchBadge from './components/CadMatchBadge';
@@ -178,6 +181,7 @@ export default function App() {
     await persist();
   };
   const supplierRefresh = useSupplierRefresh(vault, active, changed);
+  const libraryRefresh = useLibraryRefresh(vault, active, changed);
   const onSupplierWarningResolve = async (id, provider, action, signature) => {
     const current = active.current?.db.records('component').find((c) => c.id === id);
     const warning = current && supplierWarning(cachedSupplier(current, provider));
@@ -228,6 +232,7 @@ export default function App() {
     if (locking.current || !active.current) return;
     locking.current = true;
     supplierRefresh.cancel();
+    libraryRefresh.cancel();
     try {
       await queue.current.catch(() => {});
       if (dirty.current) await persist();
@@ -346,6 +351,10 @@ export default function App() {
     setMediaId(id);
     setModal('media');
   };
+  const openLibraryRefresh = (kind) => {
+    libraryRefresh.reset();
+    setModal(`refresh-${kind}`);
+  };
   const adjust = async (c, delta) => {
     try {
       vault.db.put({ ...c, stock: { ...c.stock, count: Math.max(0, c.stock.count + delta) } });
@@ -367,82 +376,83 @@ export default function App() {
             <X />
           </button>
         </div>
-        <div className="workspace-label">
-          MY WORKBENCH<span>LOCAL</span>
-        </div>
-        <nav className="main-nav" aria-label="Main navigation">
-          <button
-            className={scope === 'inventory' && category === 'All components' ? 'active' : ''}
-            onClick={() => navigate('inventory')}
-          >
-            <LayoutGrid size={18} />
-            All components<span>{components.length}</span>
-          </button>
-          <button className={scope === 'low' ? 'active' : ''} onClick={() => navigate('low')}>
-            <AlertTriangle size={18} />
-            Needs restock{low > 0 && <span className="nav-warning">{low}</span>}
-          </button>
-          <button className={scope === 'files' ? 'active' : ''} onClick={() => navigate('files')}>
-            <FolderOpen size={18} />
-            Files & links
-          </button>
-        </nav>
-        <div className="sidebar-label">CATEGORIES</div>
-        <nav className="category-nav" aria-label="Component categories">
-          {CATEGORIES.map((c, i) => (
+        <SidebarGroup id="workbench" title="My workbench" badge="LOCAL">
+          <nav className="main-nav" aria-label="Main navigation">
             <button
-              key={c}
-              className={category === c ? 'active' : ''}
-              onClick={() => navigate('inventory', c)}
+              className={scope === 'inventory' && category === 'All components' ? 'active' : ''}
+              onClick={() => navigate('inventory')}
             >
-              <span className={`category-dot color-${i % 5}`} />
-              {c}
-              <span>{components.filter((x) => x.category === c).length || ''}</span>
+              <LayoutGrid size={18} />
+              All components<span>{components.length}</span>
             </button>
-          ))}
-        </nav>
-        <div className="sidebar-label">LIBRARY TOOLS</div>
-        <nav className="main-nav">
-          <button
-            onClick={() => {
-              setMobileNav(false);
-              setModal('count');
-            }}
-          >
-            <Check size={18} />
-            Check physical stock
-          </button>
-          <button
-            onClick={() => {
-              setMobileNav(false);
-              setModal('duplicates');
-            }}
-          >
-            <Layers3 size={18} />
-            Duplicate cleanup
-          </button>
-          <button
-            onClick={() => {
-              setMobileNav(false);
-              setModal('bom');
-            }}
-          >
-            <ClipboardList size={18} />
-            Project BOMs
-          </button>
-          <button onClick={() => setModal('presets')}>
-            <BookmarkPlus size={18} />
-            Presets
-          </button>
-          <button onClick={() => setModal('import')}>
-            <Upload size={18} />
-            Import components
-          </button>
-          <button onClick={() => setModal('transfer')}>
-            <Download size={18} />
-            Sync & export
-          </button>
-        </nav>
+            <button className={scope === 'low' ? 'active' : ''} onClick={() => navigate('low')}>
+              <AlertTriangle size={18} />
+              Needs restock{low > 0 && <span className="nav-warning">{low}</span>}
+            </button>
+            <button className={scope === 'files' ? 'active' : ''} onClick={() => navigate('files')}>
+              <FolderOpen size={18} />
+              Files & links
+            </button>
+          </nav>
+        </SidebarGroup>
+        <SidebarGroup id="categories" title="Categories">
+          <nav className="category-nav" aria-label="Component categories">
+            {CATEGORIES.map((c, i) => (
+              <button
+                key={c}
+                className={category === c ? 'active' : ''}
+                onClick={() => navigate('inventory', c)}
+              >
+                <span className={`category-dot color-${i % 5}`} />
+                {c}
+                <span>{components.filter((x) => x.category === c).length || ''}</span>
+              </button>
+            ))}
+          </nav>
+        </SidebarGroup>
+        <SidebarGroup id="tools" title="Library tools">
+          <nav className="main-nav">
+            <button
+              onClick={() => {
+                setMobileNav(false);
+                setModal('count');
+              }}
+            >
+              <Check size={18} />
+              Check physical stock
+            </button>
+            <button
+              onClick={() => {
+                setMobileNav(false);
+                setModal('duplicates');
+              }}
+            >
+              <Layers3 size={18} />
+              Duplicate cleanup
+            </button>
+            <button
+              onClick={() => {
+                setMobileNav(false);
+                setModal('bom');
+              }}
+            >
+              <ClipboardList size={18} />
+              Project BOMs
+            </button>
+            <button onClick={() => setModal('presets')}>
+              <BookmarkPlus size={18} />
+              Presets
+            </button>
+            <button onClick={() => setModal('import')}>
+              <Upload size={18} />
+              Import components
+            </button>
+            <button onClick={() => setModal('transfer')}>
+              <Download size={18} />
+              Sync & export
+            </button>
+          </nav>
+        </SidebarGroup>
         <div className="sidebar-bottom">
           <button
             className="vault-indicator"
@@ -649,6 +659,22 @@ export default function App() {
                 <option value="recent">Recently updated</option>
                 <option value="name">Name A–Z</option>
               </select>
+              <div className="mobile-library-refresh">
+                <button
+                  className="button secondary"
+                  onClick={() => openLibraryRefresh('categories')}
+                >
+                  <RefreshCw size={15} />
+                  Categories
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() => openLibraryRefresh('resources')}
+                >
+                  <RefreshCw size={15} />
+                  Resources
+                </button>
+              </div>
             </div>
             {scope !== 'files' && selectedComponents.length > 0 && (
               <div
@@ -677,7 +703,17 @@ export default function App() {
             )}
             {scope === 'files' ? (
               <div className="asset-grid">
-                <p className="asset-count">{assets.length} files & links</p>
+                <div className="asset-count resource-refresh-heading">
+                  <span>{assets.length} files & links</span>
+                  <button
+                    className="icon-button"
+                    aria-label="Refresh resources"
+                    title="Load or refresh resources in bulk"
+                    onClick={() => openLibraryRefresh('resources')}
+                  >
+                    <RefreshCw size={16} />
+                  </button>
+                </div>
                 {assets.map((a, i) => (
                   <article className="asset-card" key={`${a.id}-${i}`}>
                     <ResourceIcon resource={a} size={24} />
@@ -753,9 +789,33 @@ export default function App() {
                             </span>
                           </label>
                         </th>
-                        <th>CATEGORY / PACKAGE</th>
+                        <th>
+                          <span className="resource-refresh-heading">
+                            CATEGORY / PACKAGE
+                            <button
+                              className="icon-button"
+                              aria-label="Refresh categories"
+                              title="Load or refresh categories in bulk"
+                              onClick={() => openLibraryRefresh('categories')}
+                            >
+                              <RefreshCw size={14} />
+                            </button>
+                          </span>
+                        </th>
                         <th>STOCK</th>
-                        <th>RESOURCES</th>
+                        <th>
+                          <span className="resource-refresh-heading">
+                            RESOURCES
+                            <button
+                              className="icon-button"
+                              aria-label="Refresh resources"
+                              title="Load or refresh resources in bulk"
+                              onClick={() => openLibraryRefresh('resources')}
+                            >
+                              <RefreshCw size={14} />
+                            </button>
+                          </span>
+                        </th>
                         <th>
                           <span className="sr-only">Open component</span>
                         </th>
@@ -983,6 +1043,25 @@ export default function App() {
             </button>
           </footer>
         </Modal>
+      )}
+      {['refresh-categories', 'refresh-resources'].includes(modal) && (
+        <LibraryRefreshDialog
+          key={modal}
+          kind={modal === 'refresh-categories' ? 'categories' : 'resources'}
+          components={components}
+          filtered={filtered}
+          selected={selectedComponents}
+          refreshState={libraryRefresh}
+          onClose={() => {
+            libraryRefresh.cancel();
+            closeModal();
+          }}
+          onEdit={(id) => {
+            const component = components.find((c) => c.id === id);
+            if (component)
+              edit(component, modal === 'refresh-categories' ? 'Details' : 'Files & CAD');
+          }}
+        />
       )}
       {modal === 'editor' && (
         <Editor

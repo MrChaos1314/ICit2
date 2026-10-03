@@ -1,6 +1,6 @@
 {
   "name": "icit2",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "private": true,
   "description": "Your components. One encrypted file. An offline electronics inventory.",
   "type": "module",
@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "dev:desktop": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron . --dev\"",
+    "icons": "node scripts/render-icons.mjs",
     "build": "vite build && node scripts/offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "start": "electron .",

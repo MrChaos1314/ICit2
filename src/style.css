@@ -634,6 +634,11 @@ small {
   color: #b7df78;
   font-weight: 450;
 }
+.brand-icon img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
 .brand.large {
   font-size: 34px;
 }
@@ -955,6 +960,51 @@ small {
   margin-bottom: 34px;
   display: flex;
   justify-content: space-between;
+}
+.sidebar-group + .sidebar-group {
+  margin-top: 23px;
+}
+.sidebar-group h2 {
+  margin: 0 0 9px;
+  font-size: inherit;
+}
+.sidebar-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 8px 5px;
+  color: #a8baa6;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-align: left;
+  border-radius: 6px;
+}
+.sidebar-group-toggle:hover {
+  background: #2c4437;
+  color: #e1f0d6;
+}
+.sidebar-group-toggle svg {
+  flex-shrink: 0;
+  transition: transform 150ms;
+}
+.sidebar-group-toggle svg.collapsed {
+  transform: rotate(-90deg);
+}
+.sidebar-group-badge {
+  margin-left: auto;
+  color: #adc396;
+  font-size: 0.65rem;
+  border: 1px solid #53674e;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.sidebar-group-title {
+  white-space: nowrap;
+  font-size: 0.72rem;
+  letter-spacing: 0.7px;
 }
 .workspace-label {
   display: flex;
@@ -2648,6 +2698,44 @@ small {
 }
 .table-scroll {
   position: relative;
+}
+.resource-refresh-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.resource-refresh-heading .icon-button {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  color: var(--green);
+}
+.mobile-library-refresh {
+  display: none;
+}
+.library-refresh-options {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.library-refresh-results article {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  margin-top: 14px;
+}
+.library-refresh-results article > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (max-width: 760px) {
+  .mobile-library-refresh {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 .count-controls,
 .duplicate-choice,
