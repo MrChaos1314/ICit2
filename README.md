@@ -30,7 +30,7 @@ _Use the sun/moon button beside Local storage to switch themes._
 - **Use a project BOM to update stock.** Import a bill of materials, review the suggested matches, and deduct the parts used for a build.
 - **Take your inventory with you.** Export the complete encrypted file, share it through Git or another file-sync tool, and review conflicting edits when two copies have changed.
 
-There is also a dark mode button on the top bar and lock screen. Sidebar sections can be folded away, and both choices are remembered on your device.
+There is also a dark mode button on the top bar and lock screen. Sidebar sections can be folded away. Your theme, sidebar layout, inactivity-lock duration, and supplier-refresh settings are saved in the encrypted inventory and travel with it between devices. The lock screen uses the last local theme until you unlock an inventory.
 
 ![Stock tab for an example NE555 timer with A few selected, plus warning and physical-count controls](docs/screenshots/component-stock.png)
 
@@ -84,7 +84,7 @@ For duplicate component records, **Duplicate cleanup** lets you review and combi
 
 ## Supplier information and files
 
-**Supplier updates → Refresh all** checks availability, reported supplier quantities, categories, and product images. Your owned quantity stays separate. Fetching is manual by default; **Refresh once when I open an inventory on this device** is an optional setting that starts off.
+**Supplier updates → Refresh all** checks availability, reported supplier quantities, categories, and product images. Your owned quantity stays separate. Fetching is manual by default; **Refresh once when I open this inventory** is an optional setting that starts off.
 
 The reload icons beside **CATEGORY / PACKAGE** and **RESOURCES** refresh selected parts, the current search results, or the whole inventory. Resource refresh can download supplier pictures and PDF datasheets, plus matching KiCad footprints and their referenced STEP models. Manually chosen categories are kept unless you explicitly allow replacement. You can accept stock and supplier warnings or postpone them until an expected availability date.
 
@@ -116,13 +116,13 @@ Projects and build receipts stay in the inventory. The [BOM guide](docs/BOM.md) 
 
 ## Sharing between devices
 
-The `.icit` file contains the database, embedded attachments, presets, import history, and project records. Copy it to another device and open it with the same credentials. CSV, Excel, and JSON exports are useful for other tools; use `.icit` for a complete backup or transfer.
+The `.icit` file contains the database, embedded attachments, presets, import history, project records, and preferences. Copy it to another device and open it with the same credentials. CSV, Excel, and JSON exports are useful for other tools; use `.icit` for a complete backup or transfer.
 
 Git is optional. The desktop app uses your installed Git client and existing credentials to commit, push, pull, or fetch a copy for review. Keep inventory data in a separate repository from the application source.
 
 Pull and open the latest file before editing, then save, commit, and push before changing devices. If both copies were edited, use **Merge a copy** to review conflicts inside ICit2. Git cannot merge the encrypted file as text, and quantities are never automatically added together during a merge. Disconnected copies also cannot know about each other's new order imports until you sync them.
 
-The [sync guide](docs/SYNC.md) covers setup and conflict recovery. Keep devices on the same current ICit2 version when sharing an inventory.
+The [sync guide](docs/SYNC.md) covers setup and conflict recovery. Keep devices on the same current ICit2 version when sharing an inventory. Version 0.14 adds preferences to the file: older inventories adopt this device's settings the first time they are opened. After saving or exporting with 0.14, use 0.14 or newer on every device; older apps cannot open the new preference record.
 
 ## Using the browser version offline
 

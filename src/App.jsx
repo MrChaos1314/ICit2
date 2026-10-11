@@ -29,6 +29,12 @@ import {
 import Gate from './components/Gate';
 import ThemeToggle from './components/ThemeToggle';
 import { useTheme } from './lib/useTheme';
+import {
+  readDevicePreferences,
+  cacheDevicePreferences,
+  inventoryPreferences,
+  updatePreferences,
+} from './lib/preferences';
 import Editor from './components/Editor';
 import ImportDialog from './components/ImportDialog';
 import TransferDialog from './components/TransferDialog';
@@ -97,7 +103,6 @@ function Thumbnail({ component, db }) {
 }
 
 export default function App() {
-  const { theme, toggleTheme } = useTheme();
   const today = useToday();
   const [vault, setVault] = useState(null),
     [version, setVersion] = useState(0),
@@ -119,8 +124,10 @@ export default function App() {
     [fileProblem, setFileProblem] = useState(false),
     [mobileNav, setMobileNav] = useState(false),
     [limit, setLimit] = useState(100);
-  const [autoLock, setAutoLock] = useState(() =>
-    Number(localStorage.getItem('icit2-lock-minutes') ?? 15),
+  const [preferences, setPreferences] = useState(readDevicePreferences);
+  const autoLock = preferences.autoLock;
+  const { theme, toggleTheme } = useTheme(vault ? preferences.theme : undefined, (next) =>
+    changePreferences({ theme: next }),
   );
   const active = useRef(null),
     cipher = useRef(null),
@@ -133,6 +140,7 @@ export default function App() {
     active.current = value;
     cipher.current = value.bytes;
     setVault(value);
+    restorePreferences(value.db);
     setQuery('');
     setCategory('All components');
     setScope('inventory');
@@ -143,6 +151,7 @@ export default function App() {
     setBulkSelection([]);
     dirty.current = false;
     locking.current = false;
+    if (value.preferencesAdded && value.path) persist().catch(() => {});
   };
   const persist = () => {
     const target = active.current;
@@ -183,7 +192,29 @@ export default function App() {
     setVersion((v) => v + 1);
     await persist();
   };
-  const supplierRefresh = useSupplierRefresh(vault, active, changed);
+  const restorePreferences = (db) => {
+    const values = inventoryPreferences(db);
+    setPreferences(values);
+    cacheDevicePreferences(values);
+  };
+  const changePreferences = (patch) => {
+    if (!active.current || locking.current) return;
+    try {
+      const values = updatePreferences(active.current.db, patch);
+      setPreferences(values);
+      cacheDevicePreferences(values);
+      changed().catch(() => {});
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+  const supplierRefresh = useSupplierRefresh(
+    vault,
+    active,
+    changed,
+    preferences.supplierRefresh,
+    (patch) => changePreferences({ supplierRefresh: patch }),
+  );
   const libraryRefresh = useLibraryRefresh(vault, active, changed);
   const onSupplierWarningResolve = async (id, provider, action, signature) => {
     const current = active.current?.db.records('component').find((c) => c.id === id);
@@ -379,7 +410,15 @@ export default function App() {
             <X />
           </button>
         </div>
-        <SidebarGroup id="workbench" title="My workbench" badge="LOCAL">
+        <SidebarGroup
+          id="workbench"
+          title="My workbench"
+          badge="LOCAL"
+          collapsed={preferences.sidebar.workbench}
+          onToggle={() =>
+            changePreferences({ sidebar: { workbench: !preferences.sidebar.workbench } })
+          }
+        >
           <nav className="main-nav" aria-label="Main navigation">
             <button
               className={scope === 'inventory' && category === 'All components' ? 'active' : ''}
@@ -398,7 +437,14 @@ export default function App() {
             </button>
           </nav>
         </SidebarGroup>
-        <SidebarGroup id="categories" title="Categories">
+        <SidebarGroup
+          id="categories"
+          title="Categories"
+          collapsed={preferences.sidebar.categories}
+          onToggle={() =>
+            changePreferences({ sidebar: { categories: !preferences.sidebar.categories } })
+          }
+        >
           <nav className="category-nav" aria-label="Component categories">
             {CATEGORIES.map((c, i) => (
               <button
@@ -413,7 +459,12 @@ export default function App() {
             ))}
           </nav>
         </SidebarGroup>
-        <SidebarGroup id="tools" title="Library tools">
+        <SidebarGroup
+          id="tools"
+          title="Library tools"
+          collapsed={preferences.sidebar.tools}
+          onToggle={() => changePreferences({ sidebar: { tools: !preferences.sidebar.tools } })}
+        >
           <nav className="main-nav">
             <button
               onClick={() => {
@@ -1210,15 +1261,13 @@ export default function App() {
           onSaveFile={saveFile}
           onLock={lock}
           autoLock={autoLock}
-          setAutoLock={(n) => {
-            setAutoLock(n);
-            localStorage.setItem('icit2-lock-minutes', String(n));
-          }}
+          setAutoLock={(n) => changePreferences({ autoLock: n })}
           onMerge={async (records, attachments) => {
             vault.db.transaction(() => {
               attachments.forEach((a) => vault.db.attach(a));
               records.forEach((r) => vault.db.put(r, true));
             });
+            restorePreferences(vault.db);
             await changed();
           }}
           onRekey={async (session) => {

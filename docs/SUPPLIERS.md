@@ -8,7 +8,7 @@ Provider choices are **Each component's supplier**, **LCSC**, **Mouser**, and **
 
 ## Manual by default
 
-**Refresh once when I open an inventory on this device** starts **off**. If you enable it, one refresh runs after each inventory unlock, using the selected provider. Enabling the checkbox itself does not fetch. Preferences persist on this device, outside the shared vault. Switching providers, opening a component, editing stock, importing a spreadsheet, and saving a vault do not trigger a supplier refresh. There is no scheduled polling or automatic retry. Explicit supplier-link imports and the spreadsheet's Fetch categories button remain manual actions.
+**Refresh once when I open this inventory** starts **off**. If you enable it, one refresh runs after each inventory unlock, using the selected provider. Enabling the checkbox itself does not fetch. Preferences are saved in the encrypted inventory and restored on every device that opens its shared copy. A preference change or reviewed merge takes effect for the next unlock; it does not start a request immediately. Switching providers, opening a component, editing stock, importing a spreadsheet, and saving a vault do not trigger a supplier refresh. There is no scheduled polling or automatic retry. Explicit supplier-link imports and the spreadsheet's Fetch categories button remain manual actions.
 
 ## Supplier stock and your stock
 
@@ -40,6 +40,6 @@ An acknowledgment applies to the current conditions. Rechecking the same result 
 
 If a refresh fails, the previous successful result remains with its original timestamp and a failed-attempt message. Opening the inventory offline displays saved results. A changed part number/source hides a cache belonging to the previous identity. Browser CORS rules or supplier protection may block fetching; try the desktop app or manual saved-HTML import. Refresh does not bypass supplier access controls.
 
-The encrypted `.icit` file and readable JSON exports contain the cached snapshots for all fetched providers. CSV/Excel add separate provider availability, quantity, check-time, and error columns. Startup preferences are local to the device and are not synced. Supplier data shares the component's revision, so concurrent component updates on two devices still use the existing conflict-review process.
+The encrypted `.icit` file and readable JSON exports contain the cached snapshots for all fetched providers. CSV/Excel add separate provider availability, quantity, check-time, and error columns. Startup preferences are included in the encrypted file and readable JSON and use the inventory preference record for merge conflict review. Supplier data shares the component's revision, so concurrent component updates on two devices still use the existing conflict-review process.
 
 Extraction uses the supplier's published [availability](https://schema.org/availability) and [inventory level](https://schema.org/inventoryLevel) fields when present. Supported extraction paths are best effort; live supplier page formats can change.

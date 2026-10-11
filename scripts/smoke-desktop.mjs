@@ -132,10 +132,7 @@ try {
   assert.equal(await app.evaluate(() => global.__icitSupplierRequests), 0);
   assert.equal(await app.evaluate(() => global.__icitImageRequests), 0);
   await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
-  assert.equal(
-    await page.getByLabel('Refresh once when I open an inventory on this device').isChecked(),
-    false,
-  );
+  assert.equal(await page.getByLabel('Refresh once when I open this inventory').isChecked(), false);
   await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
   await page.getByText(/Refresh finished. 1 updated/).waitFor();
   await page

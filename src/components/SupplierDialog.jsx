@@ -59,11 +59,12 @@ export default function SupplierDialog({
             checked={preferences.onOpen}
             onChange={(e) => updatePreferences({ onOpen: e.target.checked })}
           />
-          Refresh once when I open an inventory on this device
+          Refresh once when I open this inventory
         </label>
         <p className="small muted top-space">
           Default: off. When enabled, runs once after unlocking. Changing the provider or this
-          setting does not fetch anything. There is no scheduled refresh.
+          setting does not fetch anything. Saved with this inventory and shared with its copies.
+          There is no scheduled refresh.
         </p>
         <Notice>
           Refresh all covers the entire inventory. LCSC needs its part number or product link;

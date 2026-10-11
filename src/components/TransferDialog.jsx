@@ -14,6 +14,7 @@ import { unseal, createSession } from '../lib/crypto';
 import { openDatabase } from '../lib/database';
 import { mergePlan, resolveConflict, stockLabel } from '../lib/model';
 import { exportWorkbook } from '../lib/importers';
+import { preferencesSummary } from '../lib/preferences';
 
 export default function TransferDialog({
   vault,
@@ -218,6 +219,7 @@ export default function TransferDialog({
                                 projects: vault.db.records('project'),
                                 builds: vault.db.records('build'),
                                 imports: vault.db.records('import'),
+                                preferences: vault.db.records('preferences')[0],
                                 attachments: vault.db
                                   .attachments()
                                   .map(({ data, ...a }) => ({ ...a, size: data.length })),
@@ -322,7 +324,9 @@ export default function TransferDialog({
                                       ? 'Build receipt'
                                       : record.kind === 'import'
                                         ? 'Import receipt'
-                                        : 'Preset'}
+                                        : record.kind === 'preferences'
+                                          ? preferencesSummary(record.values)
+                                          : 'Preset'}
                             </span>
                             <small>{new Date(record.updatedAt).toLocaleString()}</small>
                           </span>

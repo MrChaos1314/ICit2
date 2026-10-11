@@ -2,6 +2,8 @@
 
 The unit of sync is the **encrypted `.icit` file**, including its embedded attachments. ICit2 does not need a hosted database or application account. A Git hosting provider still requires its own access for pull/push; the desktop app delegates that to your already-configured Git/SSH credentials.
 
+Preferences are included too: theme, sidebar layout, inactivity locking, and supplier-refresh settings. Opening a shared file restores its preferences. Concurrent preference edits appear as **Inventory preferences** in merge review; choose the complete set to keep. Applying a merge updates the interface immediately but does not start a supplier refresh. Version 0.14 is required on every device once preferences have been saved into the inventory.
+
 ## Separate repositories
 
 Keep application source in `ICit2/` and inventory data in a separate folder/repository. The source repository ignores inventory files to avoid committing private data accidentally.

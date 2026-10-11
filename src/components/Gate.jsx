@@ -13,6 +13,7 @@ import { createSession, seal, unseal } from '../lib/crypto';
 import { openDatabase } from '../lib/database';
 import { exampleComponents } from '../lib/examples';
 import ThemeToggle from './ThemeToggle';
+import { initializePreferences, readDevicePreferences } from '../lib/preferences';
 
 export default function Gate({ onOpen, theme, onToggleTheme }) {
   const [mode, setMode] = useState('create'),
@@ -78,7 +79,6 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
         session = await createSession(username, password);
         db = await openDatabase();
         if (examples) exampleComponents().forEach((c) => db.put(c));
-        bytes = await seal(db.export(), session);
       } else {
         const source = file || cache;
         if (!source) throw new Error('Choose an encrypted .icit inventory file first.');
@@ -91,10 +91,12 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
         path = file?.path || '';
       }
       release = await acquireSessionLock();
+      const preferencesAdded = initializePreferences(db, { ...readDevicePreferences(), theme });
+      if (!bytes || preferencesAdded) bytes = await seal(db.export(), session);
       await cacheSet({ bytes, name, savedAt: new Date().toISOString() });
       setPassword('');
       setConfirm('');
-      onOpen({ db, session, name, path, bytes, release });
+      onOpen({ db, session, name, path, bytes, release, preferencesAdded });
       db = null;
       release = null;
     } catch (err) {
@@ -136,7 +138,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.13</span>
+          ICit2 <span>Component library · v0.14</span>
         </div>
       </section>
       <section className="gate-form-wrap">

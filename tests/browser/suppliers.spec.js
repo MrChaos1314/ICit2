@@ -196,9 +196,7 @@ test('manual refresh persists separate supplier stock offline and leaves curated
   await page.getByRole('button', { name: 'Use one My MCU' }).click();
   await expect(page.getByRole('button', { name: 'Use one My MCU' })).toBeEnabled();
   await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
-  await expect(
-    page.getByLabel('Refresh once when I open an inventory on this device'),
-  ).not.toBeChecked();
+  await expect(page.getByLabel('Refresh once when I open this inventory')).not.toBeChecked();
   expect(requests).toHaveLength(0);
   await page.getByRole('button', { name: 'Refresh all', exact: true }).click();
   await expect(page.getByText(/Refresh finished. 1 updated/)).toBeVisible();
@@ -267,7 +265,7 @@ test('startup refresh is opt-in, uses only the selected provider, and does not r
   await page
     .getByRole('combobox', { name: 'Provider to refresh', exact: true })
     .selectOption('Mouser');
-  await page.getByLabel('Refresh once when I open an inventory on this device').check();
+  await page.getByLabel('Refresh once when I open this inventory').check();
   expect(mouser).toBe(0);
   expect(lcsc).toBe(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -297,14 +295,12 @@ test('startup refresh is opt-in, uses only the selected provider, and does not r
   await expect(page.getByLabel('Supplier data for My MCU', { exact: true })).toContainText(
     'HTTP 403',
   );
-  await page.getByLabel('Refresh once when I open an inventory on this device').uncheck();
+  await page.getByLabel('Refresh once when I open this inventory').uncheck();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
   await unlock(page);
   await page.getByRole('button', { name: 'Supplier updates', exact: true }).click();
-  await expect(
-    page.getByLabel('Refresh once when I open an inventory on this device'),
-  ).not.toBeChecked();
+  await expect(page.getByLabel('Refresh once when I open this inventory')).not.toBeChecked();
   expect(mouser).toBe(2);
   expect(lcsc).toBe(0);
 });

@@ -1,23 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  readRefreshPreferences,
-  REFRESH_PREFS_KEY,
-  refreshSupplierRecords,
-} from './supplier-refresh';
+import { refreshSupplierRecords } from './supplier-refresh';
 
-export function useSupplierRefresh(vault, active, changed) {
-  const [preferences, setPreferences] = useState(readRefreshPreferences);
+export function useSupplierRefresh(vault, active, changed, preferences, updatePreferences) {
   const [progress, setProgress] = useState(null),
     [running, setRunning] = useState(false),
     [error, setError] = useState('');
   const task = useRef(null),
     latestRefresh = useRef(null);
-  const updatePreferences = (patch) =>
-    setPreferences((previous) => {
-      const next = { ...previous, ...patch };
-      localStorage.setItem(REFRESH_PREFS_KEY, JSON.stringify(next));
-      return next;
-    });
   const cancel = () => {
     task.current?.controller.abort();
     task.current = null;
