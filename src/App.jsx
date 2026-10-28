@@ -73,6 +73,7 @@ import BulkStockDialog from './components/BulkStockDialog';
 import { markOutOfStock } from './lib/bulk-stock';
 import CadMatchBadge from './components/CadMatchBadge';
 import { cadMatchFor } from './lib/kicad-matching';
+import ComponentValue from './components/ComponentValue';
 
 function Thumbnail({ component, db }) {
   const [src, setSrc] = useState('');
@@ -844,7 +845,8 @@ export default function App() {
                             </span>
                           </label>
                         </th>
-                        <th>
+                        <th className="value-heading">VALUE</th>
+                        <th className="category-cell">
                           <span className="resource-refresh-heading">
                             CATEGORY / PACKAGE
                             <button
@@ -857,8 +859,8 @@ export default function App() {
                             </button>
                           </span>
                         </th>
-                        <th>STOCK</th>
-                        <th>
+                        <th className="stock-cell">STOCK</th>
+                        <th className="resources-heading">
                           <span className="resource-refresh-heading">
                             RESOURCES
                             <button
@@ -871,7 +873,7 @@ export default function App() {
                             </button>
                           </span>
                         </th>
-                        <th>
+                        <th className="open-cell">
                           <span className="sr-only">Open component</span>
                         </th>
                       </tr>
@@ -932,11 +934,12 @@ export default function App() {
                               />
                             )}
                           </td>
-                          <td>
+                          <ComponentValue component={c} />
+                          <td className="category-cell">
                             <span className="category-text">{c.category}</span>
                             <span className="package-tag">{c.package || 'Package not set'}</span>
                           </td>
-                          <td>
+                          <td className="stock-cell">
                             <span
                               className={`stock-badge ${needsRestock(c, today) ? 'low' : isLow(c) || (c.stock.mode === 'level' && c.stock.level === 'Unknown') ? 'unknown' : 'healthy'}`}
                             >
@@ -991,7 +994,7 @@ export default function App() {
                               onFiles={() => edit(c, 'Files & CAD')}
                             />
                           </td>
-                          <td>
+                          <td className="open-cell">
                             <button
                               className="icon-button row-open"
                               aria-label={`Edit ${c.name}`}

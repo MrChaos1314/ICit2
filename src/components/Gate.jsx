@@ -138,7 +138,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.14</span>
+          ICit2 <span>Component library · v0.15</span>
         </div>
       </section>
       <section className="gate-form-wrap">

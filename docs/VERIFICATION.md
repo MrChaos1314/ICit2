@@ -1,5 +1,12 @@
 # Verification
 
+Verified locally on 2026-10-28 for 0.15.0 (Linux x86_64):
+
+- **147 core/integration tests** in nineteen files and **40 browser workflows** passed. Value-column coverage includes saved attributes, explicit unit headers, zero-ohm resistors, uncategorized order descriptions, and distinguishing inductance from DC resistance. Missing, conflicting, and range values are left unset instead of guessing from part numbers.
+- The browser workflow checks attribute overrides, unchanged owned stock, light/dark appearance, visible values at 390 pixels without horizontal page overflow, encrypted offline reopening, and no external requests. Desktop and phone screenshots were inspected.
+- The existing 62-row LCSC CSV was read without importing or modifying an inventory. The display derives 35 values: 24 resistance, 10 capacitance, and one inductance. User order data was not added to the repository; regression fixtures use fictional parts.
+- The production build, Linux packaging, and packaged desktop smoke test passed, including visible values for the example resistor and capacitor. Existing CAD-library externalization and bundle-size warnings remain. The inventory format is unchanged from 0.14.
+
 Verified locally on 2026-10-11 for 0.14.0 (Linux x86_64):
 
 - **136 core/integration tests** in eighteen files passed. New preference coverage verifies adopting legacy device settings once, encrypted transfer without changing stock, sequential and conflicting revision merges, and rejection of invalid imported settings.

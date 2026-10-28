@@ -61,6 +61,15 @@ try {
   await page.getByLabel('Include four clearly labeled example components').check();
   await page.getByRole('button', { name: 'Create encrypted inventory' }).click();
   await page.getByRole('heading', { name: 'Everything on your bench.' }).waitFor();
+  for (const [name, value] of [
+    ['10 kΩ resistor', '10 kΩ'],
+    ['100 nF capacitor', '100 nF'],
+  ]) {
+    const row = page
+      .getByRole('row')
+      .filter({ has: page.getByLabel(`Select ${name}`, { exact: true }) });
+    assert.equal(await row.locator('.value-cell strong').textContent(), value);
+  }
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, file);
