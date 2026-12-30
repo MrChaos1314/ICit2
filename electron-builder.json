@@ -1,0 +1,38 @@
+{
+  "appId": "org.icit2.inventory",
+  "productName": "ICit2",
+  "directories": {
+    "output": "release/installers",
+    "buildResources": "public"
+  },
+  "publish": null,
+  "linux": {
+    "target": ["deb"],
+    "icon": "public/icon.png",
+    "executableName": "ICit2",
+    "category": "Utility",
+    "maintainer": "MrChaos1314 <MrChaos1314@users.noreply.github.com>",
+    "artifactName": "ICit2-${version}-linux-x64.${ext}",
+    "desktop": {
+      "entry": {
+        "StartupWMClass": "ICit2"
+      }
+    },
+    "syncDesktopName": true
+  },
+  "win": {
+    "target": ["nsis"],
+    "icon": "public/icon.ico",
+    "artifactName": "ICit2-${version}-windows-${arch}-setup.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "ICit2",
+    "deleteAppDataOnUninstall": false,
+    "runAfterFinish": false
+  }
+}

@@ -1,22 +1,33 @@
 import { packager } from '@electron/packager';
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 const platform =
   process.argv.find((a) => a.startsWith('--platform='))?.split('=')[1] || process.platform;
-const output = await packager({
-  dir: '.',
-  name: 'ICit2',
-  platform,
-  arch: process.arch,
-  out: 'release',
-  overwrite: true,
-  asar: true,
-  prune: false,
-  icon: 'public/icon',
-  appBundleId: 'org.icit2.inventory',
-  appCategoryType: 'public.app-category.productivity',
-  ignore: [
-    /^\/(?:node_modules|src|tests|docs|examples|scripts|vendor|release|test-results|playwright-report|\.git)(?:\/|$)/,
-    /^\/\.(?:gitignore|gitattributes)/,
-    /^\/(?:package-lock\.json|vite\.config\.js|playwright\.config\.js|README\.md|index\.html)$/,
-  ],
-});
-console.log(`Packaged ICit2: ${output.join(', ')}`);
+const arch = process.argv.find((a) => a.startsWith('--arch='))?.split('=')[1] || process.arch;
+const { version: electronVersion } = JSON.parse(
+  await readFile('node_modules/electron/package.json', 'utf8'),
+);
+// Package only the runtime files, never the checkout, credentials, or user inventories.
+const staging = await mkdtemp(path.join(tmpdir(), 'icit2-package-'));
+try {
+  for (const entry of ['dist', 'electron', 'public', 'package.json', 'LICENSE'])
+    await cp(entry, path.join(staging, entry), { recursive: true });
+  const output = await packager({
+    dir: staging,
+    name: 'ICit2',
+    platform,
+    arch,
+    electronVersion,
+    out: path.resolve('release'),
+    overwrite: true,
+    asar: true,
+    prune: false,
+    icon: path.resolve('public/icon'),
+    appBundleId: 'org.icit2.inventory',
+    appCategoryType: 'public.app-category.productivity',
+  });
+  console.log(`Packaged ICit2: ${output.join(', ')}`);
+} finally {
+  await rm(staging, { recursive: true, force: true });
+}

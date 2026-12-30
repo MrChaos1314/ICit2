@@ -41,6 +41,8 @@ _Open a component's Stock tab to choose an exact count or a level. Low-stock war
 
 ### Desktop
 
+[Download the Linux or Windows application](https://github.com/MrChaos1314/ICit2/releases/latest). Windows has a setup installer; Linux has a Debian/Ubuntu package and an archive with a user installer. Both add ICit2 to your application menu. These builds are for Intel/AMD x64 PCs and do not require Node.js. See [installation and update instructions](docs/INSTALL.md), including how to move your encrypted inventory to another device.
+
 If the Linux build is already prepared, run this from the project folder as your regular desktop user:
 
 ```sh
@@ -147,7 +149,7 @@ The limits are **200 MB per inventory** and **20 MB per attachment**. Inventory 
 
 Old revisions and unused attachment bytes are retained for merging. Removing something from the interface does not erase it from old copies, backups, or Git history. A fresh inventory is needed if you want to leave that retained history behind.
 
-Linux is the tested desktop platform. Phone layouts have been checked in a browser viewport; native Windows/macOS packages and phone installation flows still need testing. Supplier APIs requiring credentials and EasyEDA-to-KiCad conversion are not implemented.
+Release builds are checked on Linux and Windows, including installed application copies. Phone layouts have been checked in a browser viewport; macOS packages and phone installation flows still need testing. Supplier APIs requiring credentials and EasyEDA-to-KiCad conversion are not implemented.
 
 ## Working on ICit2
 
@@ -157,10 +159,12 @@ The app uses React and Vite, Electron for desktop access, and sql.js for SQLite.
 npm run dev            # browser development at http://127.0.0.1:5173
 npm run dev:desktop    # desktop development with hot reload
 npm run dist:linux     # standalone Linux folder under release/
+npm run dist:windows   # standalone Windows folder under release/
 npm run dist          # package for the current operating system
+npm run release:artifacts # installers for a previously packaged app, on Linux or Windows
 ```
 
-The Linux package is a runnable folder. Installers, signing, and macOS notarization are not configured; Windows and macOS packages should be built and tested on those systems.
+The release workflow builds and tests x64 packages on Linux and Windows, then produces a Linux `.deb`, a Linux archive with `install.sh`, and a Windows NSIS installer. Pushing a `vVERSION` tag matching `package.json` publishes the downloads only after both platforms pass. Release notes must exist at `docs/releases/vVERSION.md`. Normal `main` builds produce workflow artifacts without publishing a release. Windows code signing and macOS notarization are not configured.
 
 To run the checks:
 

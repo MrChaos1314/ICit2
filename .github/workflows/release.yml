@@ -1,0 +1,132 @@
+name: Build and release desktop apps
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2022
+            platform: win32
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Check release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node -e "if (process.env.GITHUB_REF_NAME !== 'v' + require('./package.json').version) throw Error('Tag must match package.json version')"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Install Linux test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y desktop-file-utils
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Browser workflows
+        if: runner.os == 'Linux'
+        run: npm run test:e2e
+      - name: Package native app
+        run: node scripts/package.mjs --platform=${{ matrix.platform }} --arch=x64
+      - name: Check packaged Linux app
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop
+        env:
+          ICIT2_DESKTOP_BINARY: ${{ github.workspace }}/release/ICit2-linux-x64/ICit2
+          ICIT2_SOFTWARE_GL: '1'
+      - name: Check packaged Windows app
+        if: runner.os == 'Windows'
+        run: npm run test:desktop
+        env:
+          ICIT2_DESKTOP_BINARY: ${{ github.workspace }}/release/ICit2-win32-x64/ICit2.exe
+          ICIT2_SOFTWARE_GL: '1'
+      - name: Build installers
+        run: npm run release:artifacts
+      - name: Check Windows installation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release/installers/*-setup.exe | Select-Object -First 1
+          $installDir = Join-Path $env:RUNNER_TEMP 'ICit2 installed app'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          $env:ICIT2_DESKTOP_BINARY = Join-Path $installDir 'ICit2.exe'
+          if (!(Test-Path $env:ICIT2_DESKTOP_BINARY)) { throw 'Installed executable missing' }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'ICit2.lnk'
+          if (!(Test-Path $shortcut)) { throw 'Start menu shortcut missing' }
+          npm run test:desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        env:
+          ICIT2_SOFTWARE_GL: '1'
+      - name: Check Linux installation
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./release/installers/*.deb
+          test -f /usr/share/applications/ICit2.desktop
+          ICIT2_DESKTOP_BINARY=/opt/ICit2/ICit2 ICIT2_SOFTWARE_GL=1 xvfb-run -a npm run test:desktop
+          mkdir -p "$RUNNER_TEMP/icit2-extracted"
+          tar -xzf release/installers/*.tar.gz -C "$RUNNER_TEMP/icit2-extracted"
+          XDG_DATA_HOME="$RUNNER_TEMP/icit2-user-install" bash "$RUNNER_TEMP/icit2-extracted/ICit2-linux-x64/install.sh"
+          desktop-file-validate "$RUNNER_TEMP/icit2-user-install/applications/ICit2.desktop"
+          ICIT2_DESKTOP_BINARY="$RUNNER_TEMP/icit2-user-install/icit2/ICit2" ICIT2_SOFTWARE_GL=1 xvfb-run -a npm run test:desktop
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: |
+            release/installers/*.deb
+            release/installers/*.tar.gz
+            release/installers/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: installers-*
+          path: release/installers
+          merge-multiple: true
+      - name: Publish verified downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cd release/installers
+          sha256sum ./*.deb ./*.tar.gz ./*-setup.exe > SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" ./*.deb ./*.tar.gz ./*-setup.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "ICit2 $RELEASE_TAG" --notes-file "../../docs/releases/$RELEASE_TAG.md"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
