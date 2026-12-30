@@ -40,6 +40,8 @@ In ICit2, choose **Sync & export → Export encrypted .icit file**. Copy that fi
 
 Keep all devices on version 0.14 or newer when sharing inventories containing preferences. Keep an exported backup before upgrading. Updates are manual: download and install the new release.
 
+On desktop, select your local synced `.icit` file on the unlock screen and enable **Open this file automatically on this device**. The app will select it again on startup and save edits there after unlocking. You still enter your inventory username and password. Configure this separately on each computer; a Nextcloud path on one device usually differs from the path on another. Missing sync files produce a notice and are not replaced from local recovery.
+
 ## Verify a download
 
 Each release includes `SHA256SUMS.txt`. Compare the relevant entry with `sha256sum FILENAME` on Linux or `Get-FileHash FILENAME -Algorithm SHA256` in PowerShell. These checks detect incomplete or changed downloads; they are not a publisher signature.

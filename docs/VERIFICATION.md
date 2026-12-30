@@ -1,5 +1,11 @@
 # Verification
 
+Verified locally on 2026-12-30 for 0.16.0 (Linux x86_64):
+
+- **152 core/integration tests** in twenty files and **40 browser workflows** passed. Startup-setting coverage checks a fresh store, rereading updated file bytes, disabling the setting, malformed settings, missing/invalid files without recreation, separate encrypted recovery backups, deduplication, and refusal to replace damaged backups.
+- The production build and packaged Linux app passed the existing full desktop smoke test plus a new startup workflow. The new workflow restarts actual Electron processes, verifies automatic file selection with blank credentials, saves directly to the shared file, checks `.bak` contents, locks and reopens, reads an externally updated file, preserves differing recovery bytes, handles a missing shared file without recreating it, and disables the startup setting.
+- The startup path is stored only in the device profile and is not included in the inventory or application package. The inventory format and password requirements are unchanged.
+
 Release packaging checked locally on 2026-12-30 for 0.15.0 (Linux x86_64):
 
 - **148 core/integration tests** and **40 browser workflows** passed. Git path handling now resolves canonical filenames before comparing repository roots; a directory-alias regression covers the Windows path issue found by the first native Windows workflow run.

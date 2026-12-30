@@ -1,6 +1,6 @@
 {
   "name": "icit2",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "description": "Your components. One encrypted file. An offline electronics inventory.",
   "type": "module",
@@ -16,7 +16,7 @@
     "test:e2e": "playwright test",
     "dist": "npm run build && node scripts/package.mjs",
     "dist:linux": "npm run dist -- --platform=linux",
-    "test:desktop": "node scripts/smoke-desktop.mjs",
+    "test:desktop": "node scripts/smoke-desktop.mjs && node scripts/smoke-startup.mjs",
     "dist:windows": "npm run dist -- --platform=win32",
     "release:artifacts": "node scripts/release-artifacts.mjs"
   },

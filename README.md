@@ -69,6 +69,12 @@ Choose **Sync & export → Export encrypted .icit file** to save your inventory 
 
 Until you choose a file, ICit2 keeps an encrypted recovery copy on the device. In the browser, you need to export explicitly whenever you want to update the file you share or back up. Browser storage can be cleared or evicted, so keep an exported copy too.
 
+On the desktop unlock screen, choose your saved `.icit` file and enable **Open this file automatically on this device**. ICit2 then selects that file at startup and when you unlock again, reads its latest saved contents, and saves edits back to it after you enter your credentials. This also works with a local Nextcloud folder. The path is specific to this device; set it separately on other computers. No username or password is stored. To disable it, uncheck the option or choose **Forget startup file**.
+
+If the startup file is unavailable, ICit2 shows the problem and offers local recovery without creating a replacement in the sync folder. When a selected file differs from local recovery, the desktop app preserves the recovery bytes in its profile's `startup-recovery` folder before opening the file. The app displays that backup path so you can merge it if needed. These encrypted backups are retained until you remove them yourself.
+
+There is no password-free `.icit` mode: inventory files remain encrypted. You can change credentials under **Sync & export → Security**. Readable CSV, Excel, and JSON exports are available for other tools, but omit embedded attachment contents and cannot replace a complete `.icit` backup.
+
 ## Adding parts and purchase orders
 
 Use **Add component** for a single part. Presets cover common component types, and you can save your own from the **Attributes** tab. A product link can fill in the part number, package, category, picture, and datasheet link when the supplier page provides them.

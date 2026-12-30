@@ -24,17 +24,49 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
     [confirm, setConfirm] = useState('');
   const [examples, setExamples] = useState(false),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [loading, setLoading] = useState(true),
+    [startupPath, setStartupPath] = useState(null);
   useEffect(() => {
-    cacheGet()
-      .then((c) => {
-        if (c) {
-          setCache(c);
+    let active = true;
+    Promise.allSettled([cacheGet(), window.icitDesktop?.startupVault()])
+      .then(([recovery, startup]) => {
+        if (!active) return;
+        if (recovery.status === 'fulfilled' && recovery.value) {
+          setCache(recovery.value);
           setMode('open');
         }
+        if (startup.status === 'fulfilled' && startup.value) {
+          const value = startup.value;
+          setStartupPath(value.path);
+          setMode('open');
+          if (value.error) setError(value.error);
+          else setFile({ ...value, bytes: new Uint8Array(value.data) });
+        } else if (startup.status === 'rejected') setError(startup.reason.message);
+        else if (recovery.status === 'rejected') setError(recovery.reason.message);
       })
-      .catch((e) => setError(e.message));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+  const rememberFile = async (enabled) => {
+    const previous = startupPath;
+    setStartupPath(enabled ? file.path : null);
+    setBusy(true);
+    setError('');
+    try {
+      const result = await window.icitDesktop.setStartupVault(enabled);
+      setStartupPath(result.path);
+    } catch (error) {
+      setStartupPath(previous);
+      setError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const choose = async (event) => {
     try {
       setError('');
@@ -56,6 +88,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
   };
   const submit = async (e) => {
     e.preventDefault();
+    if (loading || busy) return;
     setBusy(true);
     setError('');
     let db, release;
@@ -63,7 +96,8 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
       let session,
         bytes,
         name = 'inventory.icit',
-        path = '';
+        path = '',
+        recoveryBackup = '';
       if (mode === 'create') {
         if (password !== confirm) throw new Error('The passwords do not match.');
         if (
@@ -91,12 +125,17 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
         path = file?.path || '';
       }
       release = await acquireSessionLock();
+      if (mode === 'open' && file?.path && cache && window.icitDesktop?.preserveRecovery) {
+        const recovered = new Uint8Array(cache.bytes);
+        if (recovered.length !== file.bytes.length || recovered.some((b, i) => b !== file.bytes[i]))
+          recoveryBackup = (await window.icitDesktop.preserveRecovery(recovered)).path;
+      }
       const preferencesAdded = initializePreferences(db, { ...readDevicePreferences(), theme });
       if (!bytes || preferencesAdded) bytes = await seal(db.export(), session);
       await cacheSet({ bytes, name, savedAt: new Date().toISOString() });
       setPassword('');
       setConfirm('');
-      onOpen({ db, session, name, path, bytes, release, preferencesAdded });
+      onOpen({ db, session, name, path, bytes, release, preferencesAdded, recoveryBackup });
       db = null;
       release = null;
     } catch (err) {
@@ -138,7 +177,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.15</span>
+          ICit2 <span>Component library · v0.16</span>
         </div>
       </section>
       <section className="gate-form-wrap">
@@ -158,6 +197,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           <div className="segmented">
             <button
               type="button"
+              disabled={loading || busy}
               className={mode === 'create' ? 'active' : ''}
               onClick={() => {
                 setMode('create');
@@ -168,6 +208,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
             </button>
             <button
               type="button"
+              disabled={loading || busy}
               className={mode === 'open' ? 'active' : ''}
               onClick={() => {
                 setMode('open');
@@ -180,7 +221,12 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           {mode === 'open' && (
             <div className="file-choice">
               {window.icitDesktop ? (
-                <button type="button" className="button secondary full" onClick={() => choose()}>
+                <button
+                  type="button"
+                  className="button secondary full"
+                  disabled={loading || busy}
+                  onClick={() => choose()}
+                >
                   <FolderOpen size={17} />
                   Choose .icit file
                 </button>
@@ -194,6 +240,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
               {file ? (
                 <p className="file-selection">
                   Selected: <strong>{file.name}</strong>
+                  {file.path && <small>{file.path}</small>}
                 </p>
               ) : (
                 cache && (
@@ -207,8 +254,40 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
                 )
               )}
               {file && cache && (
-                <button type="button" className="text-button" onClick={() => setFile(null)}>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => setFile(null)}
+                >
                   Use local recovery instead
+                </button>
+              )}
+              {file?.path && (
+                <>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={startupPath === file.path}
+                      disabled={busy}
+                      onChange={(e) => rememberFile(e.target.checked)}
+                    />
+                    Open this file automatically on this device
+                  </label>
+                  <p className="small muted">
+                    After unlocking, saved changes update this file automatically. Your password is
+                    still required.
+                  </p>
+                </>
+              )}
+              {startupPath && startupPath !== file?.path && (
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => rememberFile(false)}
+                >
+                  Forget startup file
                 </button>
               )}
             </div>
@@ -269,8 +348,10 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
             </button>
           )}
           <Notice error>{error}</Notice>
-          <button className="button primary full" disabled={busy}>
-            {busy ? (
+          <button className="button primary full" disabled={busy || loading}>
+            {loading ? (
+              <Busy>Loading your saved inventory…</Busy>
+            ) : busy ? (
               <Busy>Unlocking your workbench…</Busy>
             ) : (
               <>

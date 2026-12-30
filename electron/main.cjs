@@ -3,6 +3,7 @@ const path = require('node:path');
 const { readVault, atomicSave } = require('./vault-file.cjs');
 const { fetchPublic } = require('./network.cjs');
 const { gitAction } = require('./git.cjs');
+const { startupVaultStore } = require('./startup-vault.cjs');
 let win,
   bound = null,
   queue = Promise.resolve();
@@ -44,6 +45,7 @@ app.on('second-instance', () => {
 });
 if (primary)
   app.whenReady().then(() => {
+    const startup = startupVaultStore(app.getPath('userData'));
     if (!dev)
       protocol.handle('icit', async (request) => {
         try {
@@ -99,6 +101,21 @@ if (primary)
       return { action: 'deny' };
     });
     win.webContents.on('will-navigate', (event) => event.preventDefault());
+    handle('vault:startup', () =>
+      serial(async () => {
+        const result = await startup.open();
+        if (!result || result.error) return result;
+        bound = { file: result.path, hash: result.hash };
+        return { data: new Uint8Array(result.bytes), name: result.name, path: result.path };
+      }),
+    );
+    handle('vault:set-startup', (enabled) =>
+      serial(async () => {
+        if (typeof enabled !== 'boolean') throw new Error('Invalid startup-file setting.');
+        return startup.setPath(enabled ? bound?.file : null);
+      }),
+    );
+    handle('vault:preserve-recovery', (bytes) => serial(() => startup.preserveRecovery(bytes)));
     handle('vault:open', () =>
       serial(async () => {
         const result = await dialog.showOpenDialog(win, {

@@ -146,7 +146,11 @@ export default function App() {
     setCategory('All components');
     setScope('inventory');
     setError('');
-    setNotice('');
+    setNotice(
+      value.recoveryBackup
+        ? `A different local recovery copy was preserved at ${value.recoveryBackup}. Use Merge a copy if it contains changes you need.`
+        : '',
+    );
     setFileProblem(false);
     setSelectedIds(new Set());
     setBulkSelection([]);
