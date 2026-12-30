@@ -86,7 +86,7 @@ export default function KicadMatcher({ component, busy, setBusy, onAdd }) {
                 controller.signal.throwIfAborted();
                 onAdd(result);
                 setMessage(
-                  `${result.files.length} files ready. Save the component to keep them in the encrypted inventory.${result.warnings.length ? ` ${result.warnings.join(' ')}` : ''}`,
+                  `${result.files.length} files ready. Save the component to keep them in the inventory.${result.warnings.length ? ` ${result.warnings.join(' ')}` : ''}`,
                 );
               } catch (e) {
                 if (!controller.signal.aborted) setError(e.message);

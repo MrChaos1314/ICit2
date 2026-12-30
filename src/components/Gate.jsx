@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   FolderOpen,
   LockKeyhole,
+  LockKeyholeOpen,
   ShieldCheck,
   FileKey2,
   HardDrive,
@@ -9,7 +10,13 @@ import {
 } from 'lucide-react';
 import { Brand, Field, Notice, Busy } from './common';
 import { cacheGet, cacheSet, readFile, acquireSessionLock, download } from '../lib/storage';
-import { createSession, seal, unseal } from '../lib/crypto';
+import { createSession } from '../lib/crypto';
+import {
+  encodeInventory,
+  isPlainInventory,
+  openInventory,
+  PLAIN_SESSION,
+} from '../lib/inventory-file';
 import { openDatabase } from '../lib/database';
 import { exampleComponents } from '../lib/examples';
 import ThemeToggle from './ThemeToggle';
@@ -23,10 +30,13 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
     [password, setPassword] = useState(''),
     [confirm, setConfirm] = useState('');
   const [examples, setExamples] = useState(false),
+    [createPlain, setCreatePlain] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
     [startupPath, setStartupPath] = useState(null);
+  const plain = mode === 'create' ? createPlain : isPlainInventory((file || cache)?.bytes);
+  const ProtectionIcon = plain ? LockKeyholeOpen : LockKeyhole;
   useEffect(() => {
     let active = true;
     Promise.allSettled([cacheGet(), window.icitDesktop?.startupVault()])
@@ -68,6 +78,8 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
     }
   };
   const choose = async (event) => {
+    if (busy || loading) return;
+    setBusy(true);
     try {
       setError('');
       if (window.icitDesktop && !event) {
@@ -84,6 +96,8 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
       }
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusy(false);
     }
   };
   const submit = async (e) => {
@@ -99,7 +113,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
         path = '',
         recoveryBackup = '';
       if (mode === 'create') {
-        if (password !== confirm) throw new Error('The passwords do not match.');
+        if (!plain && password !== confirm) throw new Error('The passwords do not match.');
         if (
           cache &&
           !window.confirm(
@@ -110,16 +124,14 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           return;
         }
         await window.icitDesktop?.detach();
-        session = await createSession(username, password);
+        session = plain ? PLAIN_SESSION : await createSession(username, password);
         db = await openDatabase();
         if (examples) exampleComponents().forEach((c) => db.put(c));
       } else {
         const source = file || cache;
-        if (!source) throw new Error('Choose an encrypted .icit inventory file first.');
+        if (!source) throw new Error('Choose an .icit inventory file first.');
         if (!file?.path) await window.icitDesktop?.detach();
-        const opened = await unseal(source.bytes, username, password);
-        session = opened.session;
-        db = await openDatabase(opened.bytes);
+        ({ db, session } = await openInventory(source.bytes, username, password));
         bytes = new Uint8Array(source.bytes);
         name = source.name;
         path = file?.path || '';
@@ -131,7 +143,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           recoveryBackup = (await window.icitDesktop.preserveRecovery(recovered)).path;
       }
       const preferencesAdded = initializePreferences(db, { ...readDevicePreferences(), theme });
-      if (!bytes || preferencesAdded) bytes = await seal(db.export(), session);
+      if (!bytes || preferencesAdded) bytes = await encodeInventory(db, session);
       await cacheSet({ bytes, name, savedAt: new Date().toISOString() });
       setPassword('');
       setConfirm('');
@@ -164,7 +176,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           <div className="gate-points">
             <span>
               <FileKey2 />
-              One encrypted inventory file
+              One file with optional encryption
             </span>
             <span>
               <HardDrive />
@@ -177,7 +189,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.17</span>
+          ICit2 <span>Component library · v0.18</span>
         </div>
       </section>
       <section className="gate-form-wrap">
@@ -186,13 +198,15 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
         </div>
         <form className="gate-form" onSubmit={submit}>
           <div className="lock-emblem">
-            <LockKeyhole size={27} />
+            <ProtectionIcon size={27} />
           </div>
           <h2>
             {mode === 'create' ? 'Make room for your components.' : 'Open your component library.'}
           </h2>
           <p className="muted">
-            Your username and password encrypt the inventory itself. There’s no online account.
+            {plain
+              ? 'Anyone with the file or its local recovery copy can read all records and attachments.'
+              : 'Your username and password encrypt the inventory itself. There’s no online account.'}
           </p>
           <div className="segmented">
             <button
@@ -234,7 +248,13 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
                 <label className="button secondary full">
                   <FolderOpen size={17} />
                   Choose .icit file
-                  <input className="sr-only" type="file" accept=".icit" onChange={choose} />
+                  <input
+                    className="sr-only"
+                    type="file"
+                    accept=".icit"
+                    disabled={busy || loading}
+                    onChange={choose}
+                  />
                 </label>
               )}
               {file ? (
@@ -275,9 +295,8 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
                     Open this file automatically on this device
                   </label>
                   <p className="small muted">
-                    After unlocking, saved changes update this file automatically. Your password is
-                    still required. This choice stays on this device and is not shared with other
-                    users.
+                    After opening, saved changes update this file automatically.{' '}
+                    {!plain && 'Your password is still required. '}This choice stays on this device.
                   </p>
                 </>
               )}
@@ -293,39 +312,64 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
               )}
             </div>
           )}
-          <Field label="Vault username">
-            <input
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              placeholder="e.g. mrchaos"
-            />
-          </Field>
-          <Field label={mode === 'create' ? 'Choose a password' : 'Vault password'}>
-            <input
-              type="password"
-              autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={mode === 'create' ? 12 : undefined}
-              required
-              placeholder={
-                mode === 'create' ? 'At least 12 characters' : 'Your encryption password'
-              }
-            />
-          </Field>
           {mode === 'create' && (
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={!createPlain}
+                disabled={loading || busy}
+                onChange={(e) => {
+                  setCreatePlain(!e.target.checked);
+                  setUsername('');
+                  setPassword('');
+                  setConfirm('');
+                  setError('');
+                }}
+              />
+              Protect this inventory with a password
+            </label>
+          )}
+          {plain ? (
+            <Notice>Unencrypted inventory · No password required</Notice>
+          ) : (
             <>
-              <Field label="Confirm password">
+              <Field label="Vault username">
                 <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   required
+                  placeholder="e.g. mrchaos"
                 />
               </Field>
+              <Field label={mode === 'create' ? 'Choose a password' : 'Vault password'}>
+                <input
+                  type="password"
+                  autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={mode === 'create' ? 12 : undefined}
+                  required
+                  placeholder={
+                    mode === 'create' ? 'At least 12 characters' : 'Your encryption password'
+                  }
+                />
+              </Field>
+              {mode === 'create' && (
+                <Field label="Confirm password">
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    required
+                  />
+                </Field>
+              )}
+            </>
+          )}
+          {mode === 'create' && (
+            <>
               <label className="check-label">
                 <input
                   type="checkbox"
@@ -334,9 +378,11 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
                 />
                 Include four clearly labeled example components
               </label>
-              <p className="small muted">
-                Keep both credentials safe. There is no password reset or recovery key.
-              </p>
+              {!plain && (
+                <p className="small muted">
+                  Keep both credentials safe. There is no password reset or recovery key.
+                </p>
+              )}
             </>
           )}
           {cache && (
@@ -345,7 +391,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
               className="text-button"
               onClick={() => download(cache.bytes, cache.name || 'recovery.icit')}
             >
-              Download encrypted recovery copy
+              Download {isPlainInventory(cache.bytes) ? 'unencrypted' : 'encrypted'} recovery copy
             </button>
           )}
           <Notice error>{error}</Notice>
@@ -353,17 +399,23 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
             {loading ? (
               <Busy>Loading your saved inventory…</Busy>
             ) : busy ? (
-              <Busy>Unlocking your workbench…</Busy>
+              <Busy>Opening your workbench…</Busy>
             ) : (
               <>
-                {mode === 'create' ? 'Create encrypted inventory' : 'Unlock inventory'}
+                {mode === 'create'
+                  ? plain
+                    ? 'Create unencrypted inventory'
+                    : 'Create encrypted inventory'
+                  : plain
+                    ? 'Open without password'
+                    : 'Unlock inventory'}
                 <ArrowRight size={17} />
               </>
             )}
           </button>
           <p className="gate-security">
-            <LockKeyhole size={13} />
-            AES-256-GCM · encrypted locally
+            <ProtectionIcon size={13} />
+            {plain ? 'Stored without encryption' : 'AES-256-GCM · encrypted locally'}
           </p>
         </form>
       </section>

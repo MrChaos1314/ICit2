@@ -278,7 +278,7 @@ export default function BomDialog({ db, components, onClose, onSaveProject, onAp
         {!project && !receipt && tab === 'Build history' && (
           <>
             <p className="muted">
-              Receipts record applied deductions and excluded lines. They stay inside the encrypted
+              Receipts record applied deductions and excluded lines. They stay inside the
               inventory.
             </p>
             {builds.map((b) => (
@@ -643,7 +643,7 @@ export default function BomDialog({ db, components, onClose, onSaveProject, onAp
             )}
             <Notice>
               Apply once when you take the parts for this build. A receipt is saved with the project
-              inside your encrypted inventory.
+              inside your inventory.
             </Notice>
           </>
         )}

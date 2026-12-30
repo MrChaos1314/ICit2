@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=ICit2
-Comment=Encrypted electronics component inventory
+Comment=Electronics component inventory with optional encryption
 Exec=/home/mrchaos/Projects/ICit2/start.sh
 Path=/home/mrchaos/Projects/ICit2
 Icon=/home/mrchaos/Projects/ICit2/public/icon.png

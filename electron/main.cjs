@@ -120,7 +120,7 @@ if (primary)
       serial(async () => {
         const result = await dialog.showOpenDialog(win, {
           properties: ['openFile'],
-          filters: [{ name: 'ICit2 encrypted inventory', extensions: ['icit'] }],
+          filters: [{ name: 'ICit2 inventory', extensions: ['icit'] }],
         });
         if (result.canceled) return null;
         const file = result.filePaths[0],
@@ -129,14 +129,14 @@ if (primary)
         return { data: new Uint8Array(bytes), name: path.basename(file), path: file };
       }),
     );
-    handle('vault:save', (input, saveAs) =>
+    handle('vault:save', (input, saveAs, protectBackup) =>
       serial(async () => {
         const bytes = Buffer.from(input);
         let target = bound;
         if (!target || saveAs) {
           const result = await dialog.showSaveDialog(win, {
             defaultPath: bound?.file || 'inventory.icit',
-            filters: [{ name: 'ICit2 encrypted inventory', extensions: ['icit'] }],
+            filters: [{ name: 'ICit2 inventory', extensions: ['icit'] }],
           });
           if (result.canceled) return null;
           let hash = null;
@@ -147,7 +147,12 @@ if (primary)
           }
           target = { file: result.filePath, hash };
         }
-        const hash = await atomicSave(target.file, bytes, target.hash);
+        const hash = await atomicSave(
+          target.file,
+          bytes,
+          target.hash,
+          protectBackup === true && target === bound,
+        );
         bound = { file: target.file, hash };
         return { path: bound.file, name: path.basename(bound.file) };
       }),

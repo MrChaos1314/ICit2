@@ -1,7 +1,9 @@
+import { MAX_VAULT_BYTES } from '../../electron/inventory-format.mjs';
+
 const MAGIC = new TextEncoder().encode('ICIT2DB1');
 const HEADER_SIZE = 40;
 export const ITERATIONS = 600000;
-export const MAX_VAULT_BYTES = 200 * 1024 * 1024;
+export { MAX_VAULT_BYTES };
 
 function header(salt, iv) {
   const bytes = new Uint8Array(HEADER_SIZE);

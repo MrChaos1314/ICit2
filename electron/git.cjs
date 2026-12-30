@@ -61,7 +61,7 @@ async function gitAction(file, action) {
       message: await git(root, [
         'commit',
         '-m',
-        'Update ICit2 encrypted inventory',
+        'Update ICit2 inventory',
         '--only',
         '--',
         relative,

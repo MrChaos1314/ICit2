@@ -126,6 +126,66 @@ try {
   assert.equal(backups.length, 1);
   assert.deepEqual(await readFile(path.join(profile, 'startup-recovery', backups[0])), changed);
   assert.deepEqual(await readFile(file), initial);
+  // A concurrent edit must not change protection or create a plaintext recovery copy.
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Sync & export').click();
+  await button('Security').click();
+  await button('Remove password').click();
+  await page.getByLabel('Current vault username').fill('startup-test');
+  await page.getByLabel('Current password').fill('startup-test-passphrase');
+  await writeFile(file, changed);
+  await button('Remove password and save').click();
+  await page.getByRole('alert').filter({ hasText: 'changed on disk' }).waitFor();
+  assert.deepEqual(await readFile(file), changed);
+  await button('Done').click();
+  await button('Lock inventory').click();
+  await page.getByText(file, { exact: true }).waitFor();
+  await button('Download encrypted recovery copy').waitFor();
+  await unlock(page);
+  await button('Sync & export').click();
+  await button('Security').click();
+  await button('Remove password').click();
+  await page.getByLabel('Current vault username').fill('startup-test');
+  await page.getByLabel('Current password').fill('startup-test-passphrase');
+  await button('Remove password and save').click();
+  await page.getByText(/Password removed/).waitFor();
+  const plain = await readFile(file);
+  assert.equal(plain.subarray(0, 8).toString(), 'ICIT2PL1');
+  assert.ok(plain.includes(Buffer.from('RP2040')));
+  assert.deepEqual(await readFile(file + '.bak'), changed);
+  await app.close();
+  app = null;
+  page = await launch();
+  await page.getByText(file, { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Vault password', { exact: true }).count(), 0);
+  await button('Open without password').click();
+  await button('Add one RP2040').click();
+  await saveFinished(page);
+  assert.deepEqual(await readFile(file + '.bak'), plain);
+  assert.equal((await readFile(file)).subarray(0, 8).toString(), 'ICIT2PL1');
+  await button('Sync & export').click();
+  await button('Security').click();
+  await page.getByLabel('New vault username').fill('startup-test');
+  await page
+    .getByLabel('New password (12+ characters)', { exact: true })
+    .fill('startup-test-passphrase');
+  await page.getByLabel('Confirm new password').fill('startup-test-passphrase');
+  await button('Enable password protection').click();
+  await page.getByText(/Password protection enabled/).waitFor();
+  for (const name of [file, file + '.bak']) {
+    const encrypted = await readFile(name);
+    assert.equal(encrypted.subarray(0, 8).toString(), 'ICIT2DB1');
+    assert.ok(!encrypted.includes(Buffer.from('RP2040')));
+  }
+  await button('Done').click();
+  await button('Lock inventory').click();
+  await button('Download encrypted recovery copy').waitFor();
+  await unlock(page);
+  await page
+    .getByRole('row')
+    .filter({ has: button('Edit RP2040') })
+    .getByText('15 pcs', { exact: true })
+    .waitFor();
   await app.close();
   app = null;
 
@@ -146,7 +206,7 @@ try {
     path: null,
   });
   console.log(
-    'Startup smoke passed: device-local setting, fresh-process file selection, credentials required, autosave and backup, lock/reopen, read-only comparison preserves the save target, updated shared bytes, preserved recovery, unavailable sync folder, and disabling startup.',
+    'Startup smoke passed: file selection, autosave and backup, comparison, external edit protection, preserved recovery, password removal and re-enabling, restart without credentials, unavailable sync folder, and disabling startup.',
   );
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true')

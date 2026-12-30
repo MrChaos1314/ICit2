@@ -91,7 +91,7 @@ export default function CountDialog({ components, today, onCheck, onClose }) {
   return (
     <Modal
       title="Check physical stock"
-      subtitle="Review and confirm the components you own. Each saved check stays in your encrypted inventory."
+      subtitle="Review and confirm the components you own. Each saved check stays in your inventory."
       wide
       onClose={onClose}
     >

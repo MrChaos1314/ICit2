@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { readVault, validateEncrypted, digest } = require('./vault-file.cjs');
+const { readVault, validateInventory, digest } = require('./vault-file.cjs');
 
 function startupVaultStore(userData) {
   const settingsFile = path.join(userData, 'startup-vault.json');
@@ -22,7 +22,7 @@ function startupVaultStore(userData) {
     if (file !== null) {
       if (typeof file !== 'string' || !path.isAbsolute(file))
         throw new Error('Choose a saved inventory before enabling automatic opening.');
-      validateEncrypted((await readVault(file)).bytes);
+      validateInventory((await readVault(file)).bytes);
     }
     await fs.mkdir(userData, { recursive: true });
     const temporary = `${settingsFile}.${randomUUID()}.tmp`;
@@ -45,19 +45,19 @@ function startupVaultStore(userData) {
     if (!file) return null;
     try {
       const result = await readVault(file);
-      validateEncrypted(result.bytes);
+      validateInventory(result.bytes);
       return { ...result, path: file, name: path.basename(file) };
     } catch {
       return {
         path: file,
         error:
-          'The startup inventory is unavailable or is not a supported encrypted file. Check your sync folder, choose another file, or use local recovery.',
+          'The startup inventory is unavailable or is not a supported ICit2 file. Check your sync folder, choose another file, or use local recovery.',
       };
     }
   }
   async function preserveRecovery(input) {
     const bytes = Buffer.from(input);
-    validateEncrypted(bytes);
+    validateInventory(bytes);
     const folder = path.join(userData, 'startup-recovery');
     await fs.mkdir(folder, { recursive: true, mode: 0o700 });
     const file = path.join(folder, `${digest(bytes)}.icit`);
@@ -71,7 +71,7 @@ function startupVaultStore(userData) {
     } finally {
       await handle?.close();
     }
-    // Never replace local recovery unless its separate encrypted copy is intact.
+    // Never replace local recovery unless its separate copy is intact.
     if ((await readVault(file)).hash !== digest(bytes))
       throw new Error('Could not preserve local recovery. Export it before opening this file.');
     return { path: file };

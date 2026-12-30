@@ -2,19 +2,23 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const digest = (data) => createHash('sha256').update(data).digest('hex');
-const MAX = 200 * 1024 * 1024;
+const { MAX_VAULT_BYTES: MAX, isPlainInventory, plainDatabase } = require('./inventory-format.mjs');
 async function readVault(file) {
   const stat = await fs.stat(file);
   if (stat.size > MAX) throw new Error('Vault exceeds 200 MB.');
   const bytes = await fs.readFile(file);
   return { bytes, hash: digest(bytes) };
 }
-function validateEncrypted(bytes) {
+function validateInventory(bytes) {
+  if (isPlainInventory(bytes)) {
+    plainDatabase(bytes);
+    return;
+  }
   if (bytes.length < 56 || bytes.length > MAX || bytes.subarray(0, 8).toString() !== 'ICIT2DB1')
-    throw new Error('Only supported encrypted ICit2 files can be saved.');
+    throw new Error('Only supported encrypted or unencrypted ICit2 files can be saved.');
 }
-async function atomicSave(file, bytes, expectedHash) {
-  validateEncrypted(bytes);
+async function atomicSave(file, bytes, expectedHash, protectBackup = false) {
+  validateInventory(bytes);
   let old;
   try {
     old = await readVault(file);
@@ -40,7 +44,11 @@ async function atomicSave(file, bytes, expectedHash) {
         throw new Error(
           'The inventory changed during saving. Save a copy and merge the changed file.',
         );
-      await fs.copyFile(file, `${file}.bak`);
+      // When enabling protection, don't create a readable sibling of the
+      // protected inventory. The new file contains the same inventory data.
+      const backup =
+        protectBackup && isPlainInventory(old.bytes) && !isPlainInventory(bytes) ? temp : file;
+      await fs.copyFile(backup, `${file}.bak`);
       await fs.chmod(`${file}.bak`, 0o600);
     }
     await fs.rename(temp, file);
@@ -49,4 +57,4 @@ async function atomicSave(file, bytes, expectedHash) {
     await fs.unlink(temp).catch(() => {});
   }
 }
-module.exports = { readVault, atomicSave, digest, validateEncrypted };
+module.exports = { readVault, atomicSave, digest, validateInventory };

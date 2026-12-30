@@ -14,7 +14,7 @@ class ErrorBoundary extends React.Component {
       <main className="fatal-error">
         <h1>ICit2 needs to reload</h1>
         <p>{this.state.error.message}</p>
-        <p>Your last encrypted recovery copy is kept on this device. Reload to unlock it again.</p>
+        <p>Reload to open the last recovery copy saved on this device.</p>
         <button className="button primary" onClick={() => location.reload()}>
           Reload ICit2
         </button>

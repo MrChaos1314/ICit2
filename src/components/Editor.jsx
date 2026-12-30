@@ -655,7 +655,7 @@ export default function Editor({
                           attributes: draft.attributes,
                           kicad: draft.kicad,
                         });
-                        setNotice('Preset saved to this encrypted inventory.');
+                        setNotice('Preset saved to this inventory.');
                       } catch (e) {
                         setError(e.message);
                       }
@@ -683,7 +683,7 @@ export default function Editor({
                 <div>
                   <h3>Files that travel with the part</h3>
                   <p className="muted small">
-                    Embedded files stay inside your encrypted inventory. Up to 20 MB each.
+                    Embedded files stay inside your inventory. Up to 20 MB each.
                   </p>
                 </div>
               </div>

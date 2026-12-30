@@ -1,6 +1,6 @@
 # Sharing and Git sync
 
-The unit of sync is the **encrypted `.icit` file**, including its embedded attachments. ICit2 does not need a hosted database or application account. A Git hosting provider still requires its own access for pull/push; the desktop app delegates that to your already-configured Git/SSH credentials.
+The unit of sync is the **`.icit` file**, including its embedded attachments. The workflow below uses a protected inventory. An unencrypted copy requires ICit2 0.18 or newer and remains readable in Git history even after enabling protection. Merging records preserves the open file’s protection. ICit2 does not need a hosted database or application account. A Git hosting provider still requires its own access for pull/push; the desktop app delegates that to your already-configured Git/SSH credentials.
 
 Preferences are included too: theme, sidebar layout, inactivity locking, and supplier-refresh settings. Opening a shared file restores its preferences. Concurrent preference edits appear as **Inventory preferences** in merge review; choose the complete set to keep. Applying a merge updates the interface immediately but does not start a supplier refresh. Version 0.14 is required on every device once preferences have been saved into the inventory.
 
@@ -39,7 +39,7 @@ Desktop **Sync & export → Git sync** provides:
 - **Check repository:** local branch, upstream, and working-tree status.
 - **Commit inventory:** stages and commits only the active inventory. Refuses unrelated staged files.
 - **Push commits:** uses normal `git push`; never force-pushes. Other commits already on the branch are also part of a normal push.
-- **Pull & lock:** permits only a clean tracked working tree and a fast-forward update. On success, the app locks and stores the newly pulled ciphertext for recovery. Reopen the disk file before continuing desktop autosave.
+- **Pull & lock:** permits only a clean tracked working tree and a fast-forward update. On success, the app locks and stores the newly pulled inventory for recovery. Reopen the disk file before continuing desktop autosave.
 - **Fetch copy to merge:** downloads the upstream version of the active vault into the merge review flow without changing the working tree or local branch.
 
 A remote must already be configured, with an upstream branch and working noninteractive credentials. Git commands time out after 60 seconds and never prompt for passwords inside ICit2.
@@ -74,10 +74,10 @@ Do not blindly choose “ours” or “theirs” for the encrypted file: doing s
 
 For shared cloud folders, external-change detection stops overwrites, but it cannot provide a distributed transaction. Work on one device at a time, or use separate copies and explicit merge.
 
-BOM projects and build receipts also travel with the encrypted inventory and merge as records. Receipts are history, not commands: merging one does not deduct stock again. When independent builds on two devices consume the same component, resolve its stock conflict and reconcile the actual remaining quantity using both receipts. Update every device to ICit2 0.2 or newer before sharing projects/builds.
+BOM projects and build receipts also travel with the inventory and merge as records. Receipts are history, not commands: merging one does not deduct stock again. When independent builds on two devices consume the same component, resolve its stock conflict and reconcile the actual remaining quantity using both receipts. Update every device to ICit2 0.2 or newer before sharing projects/builds.
 
 ## Import history and physical counts
 
-ICit2 0.5 includes order-import receipts and count confidence in the encrypted vault. Update all devices to 0.5 before sharing a vault containing import receipts. Pull/merge the latest inventory before importing an order: the app can prevent repeats recorded in that inventory, but disconnected copies cannot know what another device has just imported. If the same new order was imported independently on two disconnected copies, review component conflicts and use Duplicate cleanup after merging; do not sum quantities that describe the same purchase.
+ICit2 0.5 includes order-import receipts and count confidence in the vault. Update all devices to 0.5 before sharing a vault containing import receipts. Pull/merge the latest inventory before importing an order: the app can prevent repeats recorded in that inventory, but disconnected copies cannot know what another device has just imported. If the same new order was imported independently on two disconnected copies, review component conflicts and use Duplicate cleanup after merging; do not sum quantities that describe the same purchase.
 
 Older inventories have no order-import receipts. Register known old files with **Import → Preview import → Remember as already imported** to add history without changing stock. File names alone are not used as proof of a repeated or distinct order.

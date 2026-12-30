@@ -1,6 +1,6 @@
 let database;
 // Hold an origin-scoped Web Lock for the unlocked session so two tabs cannot
-// silently replace each other's single encrypted recovery copy.
+// silently replace each other's recovery copy.
 export function acquireSessionLock() {
   if (!navigator.locks) return Promise.resolve(() => {});
   return new Promise((resolve, reject) => {
@@ -46,12 +46,21 @@ export async function cacheSet(value) {
     const tx = db.transaction('vaults', 'readwrite');
     tx.objectStore('vaults').put(value, 'current');
     tx.oncomplete = resolve;
-    tx.onerror = () =>
+    tx.onabort = tx.onerror = () =>
       reject(
         new Error(
           'Could not save recovery copy. Export your vault now; browser storage may be full.',
         ),
       );
+  });
+}
+export async function cacheClear() {
+  const db = await cacheDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('vaults', 'readwrite');
+    tx.objectStore('vaults').delete('current');
+    tx.oncomplete = resolve;
+    tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
 export function download(data, filename, type = 'application/octet-stream') {

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Field, Notice, Busy } from './common';
 import { componentValue } from '../lib/component-value';
 import { readFile } from '../lib/storage';
-import { unseal } from '../lib/crypto';
-import { openDatabase } from '../lib/database';
+import { isPlainInventory, openInventory } from '../lib/inventory-file';
+import { PREFIX_LENGTH } from '../../electron/inventory-format.mjs';
 import { stockLabel } from '../lib/model';
 import { compareInventories, compareProject } from '../lib/inventory-comparison';
 
@@ -73,6 +73,27 @@ export default function CompareDialog({ vault, components, onClose }) {
   const [projectId, setProjectId] = useState(''),
     [boards, setBoards] = useState('1');
   const generation = useRef(0);
+  const [plain, setPlain] = useState(false);
+  const choose = async (e) => {
+    const token = ++generation.current;
+    const selected = e.target.files[0];
+    setIncoming(null);
+    setFile(null);
+    setPlain(false);
+    setPassword('');
+    setUsername('');
+    setError('');
+    setLimit(100);
+    if (!selected) return;
+    try {
+      const prefix = await readFile(selected.slice(0, PREFIX_LENGTH));
+      if (token !== generation.current) return;
+      setPlain(isPlainInventory(prefix));
+      setFile(selected);
+    } catch (e) {
+      if (token === generation.current) setError(e.message);
+    }
+  };
   useEffect(
     () => () => {
       generation.current++;
@@ -104,7 +125,7 @@ export default function CompareDialog({ vault, components, onClose }) {
   );
   const unlock = async (e) => {
     e.preventDefault();
-    if (busy || !file || !username.trim() || !password) return;
+    if (busy || !file || (!plain && (!username.trim() || !password))) return;
     const token = ++generation.current;
     setBusy(true);
     setError('');
@@ -112,16 +133,8 @@ export default function CompareDialog({ vault, components, onClose }) {
     let db;
     try {
       const bytes = await readFile(file);
-      const opened = await unseal(bytes, username, password);
-      if (token !== generation.current) {
-        opened.bytes.fill(0);
-        return;
-      }
-      try {
-        db = await openDatabase(opened.bytes);
-      } finally {
-        opened.bytes.fill(0);
-      }
+      if (token !== generation.current) return;
+      ({ db } = await openInventory(bytes, username, password));
       if (token === generation.current) {
         setIncoming({ name: file.name, id: db.id, components: db.records('component') });
         setUsername('');
@@ -151,46 +164,37 @@ export default function CompareDialog({ vault, components, onClose }) {
         </p>
         <form onSubmit={unlock} className="comparison-source">
           <Field label="Other inventory (.icit)">
-            <input
-              type="file"
-              accept=".icit"
-              disabled={busy}
-              onChange={(e) => {
-                generation.current++;
-                setFile(e.target.files[0] || null);
-                setIncoming(null);
-                setPassword('');
-                setUsername('');
-                setError('');
-                setLimit(100);
-              }}
-            />
+            <input type="file" accept=".icit" disabled={busy} onChange={choose} />
           </Field>
           {!incoming && (
             <>
-              <div className="comparison-controls">
-                <Field label="Other file username">
-                  <input
-                    autoComplete="off"
-                    value={username}
-                    disabled={busy}
-                    onChange={(e) => setUsername(e.target.value)}
-                  />
-                </Field>
-                <Field label="Other file password">
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={password}
-                    disabled={busy}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </Field>
-              </div>
+              {plain ? (
+                <Notice>This file is unencrypted. No password is required.</Notice>
+              ) : (
+                <div className="comparison-controls">
+                  <Field label="Other file username">
+                    <input
+                      autoComplete="off"
+                      value={username}
+                      disabled={busy}
+                      onChange={(e) => setUsername(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Other file password">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={password}
+                      disabled={busy}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </Field>
+                </div>
+              )}
               <button
                 type="submit"
                 className="button primary"
-                disabled={!file || !username.trim() || !password || busy}
+                disabled={!file || (!plain && (!username.trim() || !password)) || busy}
               >
                 {busy ? <Busy>Opening comparison…</Busy> : 'Open for comparison'}
               </button>

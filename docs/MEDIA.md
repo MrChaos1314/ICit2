@@ -1,6 +1,6 @@
 # Media previews
 
-The viewer uses embedded attachments, so previews travel with the encrypted inventory and work offline. Attach a file or explicitly download its URL into the vault to make it available; opening the viewer does not fetch remote resources. Use the eye button beside an attachment to jump to it. Arrows wrap around the file list; selecting files, zooming, and rotating do not change inventory data.
+The viewer uses embedded attachments, so previews travel with the inventory and work offline. Attach a file or explicitly download its URL into the vault to make it available; opening the viewer does not fetch remote resources. Use the eye button beside an attachment to jump to it. Arrows wrap around the file list; selecting files, zooming, and rotating do not change inventory data.
 
 - **Images:** PNG, JPEG, WebP, GIF, AVIF, BMP, and SVG, with fit/zoom controls. SVG files render as images.
 - **KiCad 6+ geometry:** `.kicad_mod` footprints, `.kicad_sym` symbol libraries with symbol/unit selection, and `.kicad_sch` sheets with embedded symbols. Includes common outlines, pads, drill holes, pins, wires, labels, and junctions. This is a quick geometry preview: lettering, pin decorations, rounded/custom pads and slotted holes may differ from KiCad. Omitted supported-file objects and missing symbol definitions are reported. Hierarchical child sheets are not loaded. Use an SVG/PDF export for a complete rendered drawing and verify the original before fabrication.

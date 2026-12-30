@@ -1,6 +1,6 @@
 # KiCad footprint and 3D matching
 
-Open a component's **Files & CAD** tab. The matching section proposes footprints from a bundled index of the official KiCad 10.0.6 libraries: **15,450 footprints** and **18,101 symbol-to-footprint associations**. Suggestions and name searches work offline. Select a candidate and click **Fetch footprint + 3D models**, then **Save component** to embed the files and their match assessments into the encrypted inventory.
+Open a component's **Files & CAD** tab. The matching section proposes footprints from a bundled index of the official KiCad 10.0.6 libraries: **15,450 footprints** and **18,101 symbol-to-footprint associations**. Suggestions and name searches work offline. Select a candidate and click **Fetch footprint + 3D models**, then **Save component** to embed the files and their match assessments into the inventory.
 
 The download uses the chosen footprint's actual model references, including models with different names shared by several footprints. It does not guess a model filename. Downloads use the versioned official GitLab libraries. Re-fetching identical bytes reuses the attachment, and an existing manual assessment is preserved. If a model is missing or unavailable, the footprint can still be saved and the missing model is reported. No automatic network fetching occurs when opening the app, editing a component, or loading the offline index. Browser download restrictions can still require using the desktop app.
 

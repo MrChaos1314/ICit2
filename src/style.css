@@ -3286,3 +3286,6 @@ small {
     gap: 10px;
   }
 }
+.protection-target {
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,6 @@
 # Compare inventories
 
-Open your inventory, then choose **Library tools → Compare inventories**. Select the other person's `.icit` file and enter that file's username and password. Both files keep their own credentials. Sharing a vault and its credentials gives the recipient access to the entire inventory, including its embedded files.
+Open your inventory, then choose **Library tools → Compare inventories**. Select the other person's `.icit` file. For a protected file enter its username and password. For an unencrypted file, choose **Open for comparison** directly in ICit2 0.18 or newer. The protection of your open file stays the same. Anyone with an unencrypted copy can open the entire inventory, including its history and embedded files.
 
 The **Parts** view shows your records and the other inventory's records side by side, including stock and component values. Search or filter to see matching identifiers, records needing review, missing matches, or records found only in the other file.
 

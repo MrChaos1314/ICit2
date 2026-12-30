@@ -84,7 +84,7 @@ export default function LibraryRefreshDialog({
         <Notice>
           {categories
             ? 'Fetches supplier categories while keeping manual choices unless you enable replacement. Owned stock and package details stay unchanged.'
-            : 'Saves files in your encrypted inventory. Existing photos and local files are kept. KiCad uses exact or saved library matches by default; nearest matches are labeled for review. Supplier websites may block downloads, especially in a browser.'}
+            : 'Saves files in your inventory. Existing photos and local files are kept. KiCad uses exact or saved library matches by default; nearest matches are labeled for review. Supplier websites may block downloads, especially in a browser.'}
         </Notice>
         <p className="small muted">
           Nothing is fetched until you start. Stop or close this window to cancel remaining

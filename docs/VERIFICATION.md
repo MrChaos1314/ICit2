@@ -1,5 +1,11 @@
 # Verification
 
+Verified locally on 2026-12-30 for 0.18.0 (Linux x86_64)
+
+- All **169 core and integration tests** and **43 browser workflows** passed. Coverage includes legacy protected files, file identity, preferences, revisions, attachments and deleted records across protection changes. Wrong credentials, damaged files and missing keys are rejected.
+- The browser workflows exercise cancellation, password removal, plaintext export, reopening after reload, changing stock, restoring protection, and comparing and merging an unencrypted copy into a protected inventory.
+- Both packaged desktop workflows passed. A changed disk file blocked conversion and left recovery protected. The test switched the bound startup file to unencrypted storage, restarted Electron, edited stock, enabled protection again and checked the file, adjacent backup, and recovery. The installed Linux build also created and reopened two example inventories in temporary profiles.
+
 Verified locally on 2026-12-30 for 0.17.0 (Linux x86_64):
 
 - **167 core/integration tests** in twenty-one files and **41 browser workflows** passed. Comparison tests cover independent IDs, supplier-qualified and alternate catalog numbers, missing/conflicting metadata, duplicates on both sides, deleted records, immutable inputs, aggregated project demand, approximate/empty stock, exclusions, invalid quantities and reference conflicts. Saved local approvals and component IDs are not reused for the other inventory.

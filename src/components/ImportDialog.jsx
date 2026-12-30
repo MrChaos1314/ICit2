@@ -716,7 +716,7 @@ export default function ImportDialog({
         ) : (
           <>
             <Notice>
-              Import history is saved inside this encrypted inventory and shared with it. Earlier
+              Import history is saved inside this inventory and shared with it. Earlier
               imports are unknown until you register their files. Sync the latest inventory before
               importing an order on another device.
             </Notice>

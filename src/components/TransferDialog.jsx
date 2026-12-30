@@ -10,8 +10,7 @@ import {
 } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
 import { readFile, download } from '../lib/storage';
-import { unseal, createSession } from '../lib/crypto';
-import { openDatabase } from '../lib/database';
+import { isPlainInventory, openInventory, PLAIN_SESSION } from '../lib/inventory-file';
 import { mergePlan, resolveConflict, stockLabel } from '../lib/model';
 import { exportWorkbook } from '../lib/importers';
 import { preferencesSummary } from '../lib/preferences';
@@ -20,7 +19,7 @@ export default function TransferDialog({
   vault,
   onSaveFile,
   onMerge,
-  onRekey,
+  onChangeProtection,
   onLock,
   onClose,
   autoLock,
@@ -39,6 +38,40 @@ export default function TransferDialog({
     [git, setGit] = useState(null),
     [plainOK, setPlainOK] = useState(false);
   const incoming = useRef(null);
+  const plain = vault.session === PLAIN_SESSION;
+  const sourcePlain = isPlainInventory(source?.bytes);
+  const [removing, setRemoving] = useState(false);
+  const resetCredentials = () => {
+    setUsername('');
+    setPassword('');
+    setConfirm('');
+    setError('');
+    setNotice('');
+  };
+  const changeProtection = async () => {
+    if (!removing && password !== confirm) throw new Error('The passwords do not match.');
+    try {
+      const warning = await onChangeProtection({ remove: removing, username, password });
+      setUsername('');
+      setRemoving(false);
+      const result = removing
+        ? 'Password removed.'
+        : plain
+          ? 'Password protection enabled.'
+          : 'Credentials changed.';
+      setNotice(
+        result +
+          ' ' +
+          (vault.path
+            ? 'Saved to ' + vault.path
+            : 'Local recovery updated. Export the updated .icit file to use it elsewhere.'),
+      );
+      if (warning) setError(warning);
+    } finally {
+      setPassword('');
+      setConfirm('');
+    }
+  };
   useEffect(() => () => incoming.current?.close(), []);
   const action = async (fn) => {
     setBusy(true);
@@ -53,12 +86,11 @@ export default function TransferDialog({
     }
   };
   const inspectMerge = async () => {
-    if (!source) throw new Error('Choose an encrypted inventory file.');
+    if (!source) throw new Error('Choose an inventory file.');
     incoming.current?.close();
     incoming.current = null;
     setPlan(null);
-    const opened = await unseal(source.bytes, username, password);
-    const db = await openDatabase(opened.bytes);
+    const { db } = await openInventory(source.bytes, username, password);
     if (db.id !== vault.db.id) {
       db.close();
       throw new Error(
@@ -81,7 +113,7 @@ export default function TransferDialog({
       setTab('Merge a copy');
       setPlan(null);
       setNotice(
-        'Fetched the upstream inventory. Unlock it below to review changes. Your local Git branch has not changed.',
+        'Fetched the upstream inventory. Open it below to review changes. Your local Git branch has not changed.',
       );
       return;
     }
@@ -100,27 +132,34 @@ export default function TransferDialog({
   const changeSource = async (e) => {
     if (!e.target.files[0]) return;
     const file = e.target.files[0];
-    setSource({ name: file.name, bytes: await readFile(file) });
+    resetCredentials();
+    setSource(null);
     setPlan(null);
     incoming.current?.close();
     incoming.current = null;
+    setSource({ name: file.name, bytes: await readFile(file) });
   };
   return (
     <Modal
       title="Your inventory, everywhere"
-      subtitle="One encrypted file. No account or hosted database required."
-      onClose={onClose}
+      subtitle={
+        plain
+          ? 'Unencrypted inventory · Anyone with the file can read it.'
+          : 'One encrypted file. No account or hosted database required.'
+      }
+      onClose={busy ? () => {} : onClose}
       wide
     >
       <nav className="tabs">
         {['Share & export', 'Merge a copy', 'Git sync', 'Security'].map((t) => (
           <button
             key={t}
+            disabled={busy}
             className={tab === t ? 'active' : ''}
             onClick={() => {
               setTab(t);
-              setError('');
-              setNotice('');
+              resetCredentials();
+              setRemoving(false);
             }}
           >
             {t}
@@ -138,9 +177,7 @@ export default function TransferDialog({
                   {vault.db.records('component').length} components · all embedded files and presets
                   included
                 </p>
-                <small>
-                  {vault.path || 'Save an encrypted file to a folder you can share or sync.'}
-                </small>
+                <small>{vault.path || 'Save a file to a folder you can share or sync.'}</small>
               </div>
             </div>
             <div className="button-row">
@@ -151,13 +188,15 @@ export default function TransferDialog({
                   action(async () => {
                     await onSaveFile(true);
                     setNotice(
-                      'Encrypted inventory exported. Copy this file to your other device and unlock it there.',
+                      plain
+                        ? 'Unencrypted inventory exported. Anyone with this file can read it.'
+                        : 'Encrypted inventory exported. Copy this file to your other device and unlock it there.',
                     );
                   })
                 }
               >
                 <Download size={17} />
-                Export encrypted .icit file
+                Export {plain ? 'unencrypted' : 'encrypted'} .icit file
               </button>
             </div>
             <div className="instruction-steps">
@@ -171,8 +210,10 @@ export default function TransferDialog({
               <div>
                 <b>02</b>
                 <span>
-                  <strong>Open it anywhere</strong>Use ICit2 on the other device, then unlock with
-                  the same username and password.
+                  <strong>Open it anywhere</strong>
+                  {plain
+                    ? 'Open it in ICit2 0.18 or later without a password.'
+                    : 'Use ICit2 on the other device, then unlock with the same username and password.'}
                 </span>
               </div>
               <div>
@@ -265,30 +306,34 @@ export default function TransferDialog({
                 onChange={(e) => action(() => changeSource(e))}
               />
             </label>
-            <div className="form-grid top-space">
-              <Field label="Incoming vault username">
-                <input
-                  value={username}
-                  autoComplete="off"
-                  onChange={(e) => setUsername(e.target.value)}
-                />
-              </Field>
-              <Field label="Incoming vault password">
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </Field>
-            </div>
+            {sourcePlain ? (
+              <Notice>This copy is unencrypted. No password is required.</Notice>
+            ) : (
+              <div className="form-grid top-space">
+                <Field label="Incoming vault username">
+                  <input
+                    value={username}
+                    autoComplete="off"
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </Field>
+                <Field label="Incoming vault password">
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
             <button
               className="button secondary"
               disabled={busy || !source}
               onClick={() => action(inspectMerge)}
             >
               <RefreshCw size={16} />
-              Unlock & compare
+              {sourcePlain ? 'Open & compare' : 'Unlock & compare'}
             </button>
             {plan && (
               <>
@@ -360,7 +405,9 @@ export default function TransferDialog({
                       await onMerge(records, incoming.current.attachments());
                       setPlan(null);
                       setNotice(
-                        'Copies merged and encrypted. Export or save the merged file before switching devices.',
+                        plain
+                          ? 'Copies merged. The current inventory remains unencrypted.'
+                          : 'Copies merged and encrypted. Export or save the merged file before switching devices.',
                       );
                       incoming.current.close();
                       incoming.current = null;
@@ -376,6 +423,12 @@ export default function TransferDialog({
         )}
         {tab === 'Git sync' && (
           <>
+            {plain && (
+              <Notice>
+                Committing this file stores the complete unencrypted inventory in Git history, even
+                if you enable a password later.
+              </Notice>
+            )}
             <div className="section-intro">
               <GitBranch size={27} />
               <h3>A Git repository for your inventory</h3>
@@ -437,11 +490,7 @@ export default function TransferDialog({
                     Fetch copy to merge
                   </button>
                 </div>
-                {!vault.path && (
-                  <Notice>
-                    Use Export encrypted .icit file to save into a Git checkout first.
-                  </Notice>
-                )}
+                {!vault.path && <Notice>Export the .icit file to a Git checkout first.</Notice>}
                 {git && (
                   <div className="code-note">
                     {git.root}
@@ -468,72 +517,171 @@ export default function TransferDialog({
         )}
         {tab === 'Security' && (
           <>
-            <Field label="Lock after inactivity">
-              <select value={autoLock} onChange={(e) => setAutoLock(Number(e.target.value))}>
+            <div className="section-title">
+              <h3>Password protection</h3>
+              <span className={plain ? 'badge warning' : 'badge'}>
+                {plain ? 'Unencrypted' : 'Encrypted'}
+              </span>
+            </div>
+            <p className="small muted protection-target">
+              {vault.path || vault.name}{' '}
+              {vault.path ? '· File and local recovery' : '· Local recovery only'}
+            </p>
+            <Notice>{notice}</Notice>
+            <Notice error>{error}</Notice>
+            {removing ? (
+              <>
+                <p className="top-space">
+                  Enter the current credentials to remove the password. Anyone with access to the
+                  inventory or its local recovery copy will be able to read all parts, history,
+                  preferences and attachments.
+                </p>
+                <p className="small muted">
+                  {vault.path
+                    ? 'This updates the open file immediately, including in a synced folder.'
+                    : 'Export the updated file separately to replace a previously saved copy.'}
+                </p>
+                <form
+                  className="top-space"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!busy) action(changeProtection);
+                  }}
+                >
+                  <div className="form-grid">
+                    <Field label="Current vault username">
+                      <input
+                        autoComplete="off"
+                        disabled={busy}
+                        required
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Current password">
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        disabled={busy}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="button-row">
+                    <button
+                      type="submit"
+                      className="button danger"
+                      disabled={busy || !username.trim() || !password}
+                    >
+                      Remove password and save
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        resetCredentials();
+                        setRemoving(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <>
+                {!plain && (
+                  <div className="button-row">
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        resetCredentials();
+                        setRemoving(true);
+                      }}
+                    >
+                      Remove password
+                    </button>
+                  </div>
+                )}
+                <div className="section-title top-space">
+                  <h3>{plain ? 'Set a password' : 'Change the vault credentials'}</h3>
+                </div>
+                <p className="muted small">
+                  {plain
+                    ? 'Protect this inventory and its local recovery copy. Previously shared files, backups and Git history can still be readable.'
+                    : 'This re-encrypts the current inventory. Existing exports, backups and Git history retain their old credentials.'}
+                </p>
+                <div className="form-grid top-space">
+                  <Field label="New vault username">
+                    <input
+                      value={username}
+                      disabled={busy}
+                      onChange={(e) => setUsername(e.target.value)}
+                      autoComplete="off"
+                    />
+                  </Field>
+                  <Field label="New password (12+ characters)">
+                    <input
+                      value={password}
+                      disabled={busy}
+                      type="password"
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                  <Field label="Confirm new password">
+                    <input
+                      value={confirm}
+                      disabled={busy}
+                      type="password"
+                      onChange={(e) => setConfirm(e.target.value)}
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                </div>
+                <button
+                  className="button primary"
+                  disabled={busy || !username.trim() || password.length < 12}
+                  onClick={() => action(changeProtection)}
+                >
+                  <LockKeyhole size={16} />
+                  {plain ? 'Enable password protection' : 'Update encryption'}
+                </button>
+              </>
+            )}
+            <Field
+              className="top-space"
+              label={plain ? 'Close after inactivity' : 'Lock after inactivity'}
+            >
+              <select
+                disabled={busy}
+                value={autoLock}
+                onChange={(e) => setAutoLock(Number(e.target.value))}
+              >
                 <option value="5">5 minutes</option>
                 <option value="15">15 minutes</option>
                 <option value="30">30 minutes</option>
-                <option value="0">Only when I lock or close the app</option>
+                <option value="0">Only when I close the inventory or app</option>
               </select>
             </Field>
             <p className="small muted">
-              Saved records are encrypted before locking. Unsaved editor forms are discarded on
-              automatic lock. Credentials stay in memory only; recovery storage contains ciphertext.
+              {plain
+                ? 'Closing an unencrypted inventory does not protect it. Anyone can reopen it.'
+                : 'Saved records are encrypted before locking.'}{' '}
+              Unsaved editor forms are discarded on inactivity.
             </p>
-            <div className="section-title top-space">
-              <h3>Change the vault credentials</h3>
-            </div>
-            <p className="muted small">
-              This re-encrypts the current inventory. Existing exports, backups, and Git history
-              retain their old encryption credentials.
-            </p>
-            <div className="form-grid">
-              <Field label="New vault username">
-                <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field label="New password (12+ characters)">
-                <input
-                  value={password}
-                  type="password"
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                />
-              </Field>
-              <Field label="Confirm new password">
-                <input
-                  value={confirm}
-                  type="password"
-                  onChange={(e) => setConfirm(e.target.value)}
-                  autoComplete="new-password"
-                />
-              </Field>
-            </div>
-            <button
-              className="button primary"
-              disabled={busy || !username || password.length < 12}
-              onClick={() =>
-                action(async () => {
-                  if (password !== confirm) throw new Error('The passwords do not match.');
-                  await onRekey(await createSession(username, password));
-                  setPassword('');
-                  setConfirm('');
-                  setNotice(
-                    'Credentials changed. Export the updated vault and use the new credentials on your other devices.',
-                  );
-                })
-              }
-            >
-              <LockKeyhole size={16} />
-              Update encryption
-            </button>
           </>
         )}
-        <Notice>{notice}</Notice>
-        <Notice error>{error}</Notice>
+        {tab !== 'Security' && (
+          <>
+            <Notice>{notice}</Notice>
+            <Notice error>{error}</Notice>
+          </>
+        )}
         {busy && <Busy />}
       </div>
       <footer className="modal-footer">

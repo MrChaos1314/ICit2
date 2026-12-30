@@ -11,6 +11,9 @@ vi.mock('sql.js', async (importOriginal) => {
   };
 });
 import { openDatabase } from '../src/lib/database';
+import { encodeInventory, openInventory, PLAIN_SESSION } from '../src/lib/inventory-file';
+import { createSession } from '../src/lib/crypto';
+import { DEFAULT_PREFERENCES, initializePreferences } from '../src/lib/preferences';
 import { newComponent } from '../src/lib/model';
 import {
   stockWarning,
@@ -20,6 +23,50 @@ import {
   warningState,
 } from '../src/lib/warnings';
 describe('SQLite inventory', () => {
+  it('keeps preferences, identity, revisions and attachments through both protection changes', async () => {
+    const db = await openDatabase();
+    const aid = db.attach({ name: 'demo.bin', data: new Uint8Array([0, 1, 255]) });
+    const c = db.put({ ...newComponent(), name: 'Sample', attachmentIds: [aid] });
+    db.put({ ...c, notes: 'Revision two' });
+    db.remove(db.put({ ...newComponent(), name: 'Old part' }));
+    initializePreferences(db, { ...DEFAULT_PREFERENCES, theme: 'dark' });
+    const records = db.records(undefined, true);
+    const plain = await encodeInventory(db, PLAIN_SESSION);
+    const copy = await openInventory(plain);
+    expect(copy.session).toBe(PLAIN_SESSION);
+    expect(copy.db.id).toBe(db.id);
+    expect(copy.db.records(undefined, true)).toEqual(records);
+    const protectedBytes = await encodeInventory(
+      copy.db,
+      await createSession('test', 'new-test-password'),
+    );
+    const reopened = await openInventory(protectedBytes, 'test', 'new-test-password');
+    expect(reopened.db.id).toBe(db.id);
+    expect(reopened.db.records(undefined, true)).toEqual(records);
+    expect(reopened.db.attachment(aid)).toEqual(db.attachment(aid));
+    reopened.db.close();
+    copy.db.close();
+    db.close();
+  });
+  it('rejects missing keys, damaged files and unmarked SQLite instead of defaulting to plaintext', async () => {
+    const db = await openDatabase();
+    await expect(encodeInventory(db, undefined)).rejects.toThrow();
+    await expect(openInventory(db.export())).rejects.toThrow('not a supported');
+    const file = await encodeInventory(db, PLAIN_SESSION);
+    await expect(openInventory(file.slice(0, 40))).rejects.toThrow('Invalid unencrypted');
+    const damaged = file.slice();
+    damaged.fill(0, 24);
+    await expect(openInventory(damaged)).rejects.toThrow();
+    const protectedBytes = await encodeInventory(
+      db,
+      await createSession('test', 'new-test-password'),
+    );
+    protectedBytes[protectedBytes.length - 1] ^= 1;
+    await expect(openInventory(protectedBytes, 'test', 'new-test-password')).rejects.toThrow(
+      'Unable to unlock',
+    );
+    db.close();
+  });
   it('persists warning preferences and retires them when the condition is resolved', async () => {
     const db = await openDatabase();
     let c = {

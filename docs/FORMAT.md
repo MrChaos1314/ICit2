@@ -1,6 +1,14 @@
-# Encrypted file and database format
+# Inventory file and database format
 
-ICit2 format version 1 is one binary file, conventionally named `inventory.icit`.
+ICit2 uses a binary file conventionally named `inventory.icit`. The first eight bytes identify the storage format. Both formats carry the same SQLite database. Protection belongs to the file and cannot change through a preference merge.
+
+## Unencrypted files since ICit2 0.18
+
+An unencrypted file starts with the eight ASCII bytes `ICIT2PL1`, immediately followed by a complete SQLite database beginning with `SQLite format 3\0`. It has no credentials, key or authentication tag. ICit2 validates the database on opening. It never retries an encrypted file as plaintext after a failed unlock. Older apps cannot read this format.
+
+## Password-protected files
+
+The original version 1 encryption envelope is unchanged.
 
 | Offset | Length   | Contents                                               |
 | ------ | -------- | ------------------------------------------------------ |
@@ -14,7 +22,7 @@ The full 40-byte header is authenticated as GCM additional data. A new nonce is 
 
 The KDF input is UTF-8 `JSON.stringify([username.trim().normalize('NFC'), password])`. Username is case-sensitive; surrounding whitespace is removed, Unicode is normalized, and password bytes are otherwise unchanged. Derivation uses PBKDF2-HMAC-SHA-256, 600,000 iterations, and a 256-bit nonextractable AES-GCM CryptoKey through Web Crypto. No username or password verifier is saved in cleartext. The username should not be treated as extra entropy; choose a strong password.
 
-The decrypted SQLite database contains:
+## Shared SQLite schema
 
 ```sql
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

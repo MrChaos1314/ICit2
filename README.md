@@ -6,7 +6,7 @@ ICit2 keeps track of your ICs, MCUs, SMD components, and the files that belong w
 
 Sometimes you know you have exactly 12 chips. Sometimes you have a bag of resistors and “Plenty” is as accurate as you need to be. Both work here.
 
-Your inventory lives in one encrypted `.icit` file, including its pictures, datasheets, and CAD files. You can use it in the desktop app or the offline browser app and take that file between devices. There is no ICit2 account to create and no hosted database to maintain.
+Your inventory lives in one `.icit` file, including its pictures, datasheets, and CAD files. Password protection is on by default and can be changed for each file. You can use it in the desktop app or the offline browser app and take that file between devices. There is no ICit2 account to create and no hosted database to maintain.
 
 ![ICit2 inventory showing four example components, exact and approximate stock, categories, and a footprint resource](docs/screenshots/inventory-light.png)
 
@@ -29,10 +29,10 @@ _Use the sun/moon button beside Local storage to switch themes._
 - **See component values at a glance.** The inventory's Value column shows resistance, capacitance, and inductance, including on phones. Saved attributes take priority; otherwise, ICit2 reads an unambiguous value with units from the part's name or description. Set a Resistance, Capacitance, Inductance, or Value attribute to supply or correct it. Missing or ambiguous values show a dash; viewing them never changes the inventory or fetches supplier data.
 - **Keep the useful files together.** Attach images, datasheets, footprints, symbols, schematics, and 3D models, or save their web links. Resource icons show what each part has available.
 - **Use a project BOM to update stock.** Import a bill of materials, review the suggested matches, and deduct the parts used for a build.
-- **Compare inventories for a shared project.** Open another encrypted inventory with its credentials in **Library tools → Compare inventories**. See parts and stocks side by side, then check a saved project against each inventory. [Comparison guide](docs/COMPARISON.md).
-- **Take your inventory with you.** Export the complete encrypted file, share it through Git or another file-sync tool, and review conflicting edits when two copies have changed.
+- **Compare inventories for a shared project.** Open another inventory in **Library tools → Compare inventories**. Only protected files need credentials. See parts and stocks side by side, then check a saved project against each inventory. [Comparison guide](docs/COMPARISON.md).
+- **Take your inventory with you.** Export the complete file, share it through Git or another file-sync tool, and review conflicting edits when two copies have changed.
 
-There is also a dark mode button on the top bar and lock screen. Sidebar sections can be folded away. Your theme, sidebar layout, inactivity-lock duration, and supplier-refresh settings are saved in the encrypted inventory and travel with it between devices. The lock screen uses the last local theme until you unlock an inventory.
+There is also a dark mode button on the top bar and lock screen. Sidebar sections can be folded away. Your theme, sidebar layout, inactivity-lock duration, and supplier-refresh settings are saved in the inventory and travel with it between devices. The lock screen uses the last local theme until you unlock an inventory.
 
 ![Stock tab for an example NE555 timer with A few selected, plus warning and physical-count controls](docs/screenshots/component-stock.png)
 
@@ -42,7 +42,7 @@ _Open a component's Stock tab to choose an exact count or a level. Low-stock war
 
 ### Desktop
 
-[Download the Linux or Windows application](https://github.com/MrChaos1314/ICit2/releases/latest). Windows has a setup installer; Linux has a Debian/Ubuntu package and an archive with a user installer. Both add ICit2 to your application menu. These builds are for Intel/AMD x64 PCs and do not require Node.js. See [installation and update instructions](docs/INSTALL.md), including how to move your encrypted inventory to another device.
+[Download the Linux or Windows application](https://github.com/MrChaos1314/ICit2/releases/latest). Windows has a setup installer; Linux has a Debian/Ubuntu package and an archive with a user installer. Both add ICit2 to your application menu. These builds are for Intel/AMD x64 PCs and do not require Node.js. See [installation and update instructions](docs/INSTALL.md), including how to move your inventory to another device.
 
 If the Linux build is already prepared, run this from the project folder as your regular desktop user:
 
@@ -64,19 +64,23 @@ If your npm setup blocks dependency install scripts, run `node node_modules/elec
 
 ### Your first inventory
 
-Create an inventory with a username and a password of at least 12 characters, or open an existing `.icit` file. The username and password unlock the file locally. Keep both: there is no password reset. You can include four clearly marked example components to try things out.
+New inventories use a username and a password of at least 12 characters by default. Keep both credentials because there is no password reset. To start without a password, uncheck **Protect this inventory with a password**. You can include four clearly marked example components to try things out.
 
-Choose **Sync & export → Export encrypted .icit file** to save your inventory somewhere you can find it again. On desktop, saved edits then update that file automatically, with the previous version kept as an encrypted `.bak` copy.
+Choose **Sync & export** and export the complete `.icit` file. The button shows whether the file is encrypted. On desktop, saved edits then update that file automatically and keep a `.bak` copy.
 
-Until you choose a file, ICit2 keeps an encrypted recovery copy on the device. In the browser, you need to export explicitly whenever you want to update the file you share or back up. Browser storage can be cleared or evicted, so keep an exported copy too.
+ICit2 keeps a recovery copy on this device using the same protection as the inventory. In the browser, export explicitly whenever you want to update the file you share or back up. Browser storage can be cleared or evicted, so keep an exported copy too.
 
-On the desktop unlock screen, choose your saved `.icit` file and enable **Open this file automatically on this device**. ICit2 then selects that file at startup and when you unlock again, reads its latest saved contents, and saves edits back to it after you enter your credentials. This also works with a local Nextcloud folder. The path is specific to this device; set it separately on other computers. No username or password is stored. To disable it, uncheck the option or choose **Forget startup file**.
+On the desktop start screen, choose your saved `.icit` file and enable **Open this file automatically on this device**. ICit2 selects the latest copy at startup. Enter the credentials for a protected file or choose **Open without password** for an unencrypted one. Edits save back to the selected file. This also works with a local Nextcloud folder. Configure the path separately on each computer. No username or password is stored. To disable it, uncheck the option or choose **Forget startup file**.
 
 New installations have no startup file selected. Your file path and inventory are not included in GitHub downloads or shared with other users of the application.
 
-If the startup file is unavailable, ICit2 shows the problem and offers local recovery without creating a replacement in the sync folder. When a selected file differs from local recovery, the desktop app preserves the recovery bytes in its profile's `startup-recovery` folder before opening the file. The app displays that backup path so you can merge it if needed. These encrypted backups are retained until you remove them yourself.
+If the startup file is unavailable, ICit2 shows the problem and offers local recovery without creating a replacement in the sync folder. When a selected file differs from local recovery, the desktop app preserves the recovery bytes in its profile's `startup-recovery` folder before opening the file. The app displays that backup path so you can merge it if needed. These backups keep their original protection until you remove them yourself.
 
-There is no password-free `.icit` mode: inventory files remain encrypted. You can change credentials under **Sync & export → Security**. Readable CSV, Excel, and JSON exports are available for other tools, but omit embedded attachment contents and cannot replace a complete `.icit` backup.
+### Change password protection
+
+Open **Sync & export → Security → Remove password**. Check the displayed destination, enter your current username and password, and choose **Remove password and save**. The desktop app updates the open file and local recovery. If only local recovery is open, including in the browser, export the updated `.icit` separately.
+
+Anyone with the unencrypted file can read its full contents, including attachments and history. Use ICit2 0.18 or newer on each device. To protect it again, enter a new username and password under **Security** and choose **Enable password protection**. Older copies and sync history retain their original protection.
 
 ## Adding parts and purchase orders
 
@@ -128,11 +132,11 @@ Projects and build receipts stay in the inventory. The [BOM guide](docs/BOM.md) 
 
 ## Sharing between devices
 
-The `.icit` file contains the database, embedded attachments, presets, import history, project records, and preferences. Copy it to another device and open it with the same credentials. CSV, Excel, and JSON exports are useful for other tools; use `.icit` for a complete backup or transfer.
+The `.icit` file contains the database, embedded attachments, presets, import history, project records, and preferences. Copy it to another device and enter its credentials if protected. CSV, Excel, and JSON exports are useful for other tools; use `.icit` for a complete backup or transfer.
 
 Git is optional. The desktop app uses your installed Git client and existing credentials to commit, push, pull, or fetch a copy for review. Keep inventory data in a separate repository from the application source.
 
-Pull and open the latest file before editing, then save, commit, and push before changing devices. If both copies were edited, use **Merge a copy** to review conflicts inside ICit2. Git cannot merge the encrypted file as text, and quantities are never automatically added together during a merge. Disconnected copies also cannot know about each other's new order imports until you sync them.
+Pull and open the latest file before editing, then save, commit, and push before changing devices. If both copies were edited, use **Merge a copy** to review conflicts inside ICit2. Git cannot merge the binary file as text, and quantities are never automatically added together during a merge. Disconnected copies also cannot know about each other's new order imports until you sync them.
 
 The [sync guide](docs/SYNC.md) covers setup and conflict recovery. Keep devices on the same current ICit2 version when sharing an inventory. Version 0.14 adds preferences to the file: older inventories adopt this device's settings the first time they are opened. After saving or exporting with 0.14, use 0.14 or newer on every device; older apps cannot open the new preference record.
 
@@ -152,9 +156,9 @@ The native desktop app needs no HTTP server.
 
 ## A few practical limits
 
-The inventory is SQLite encrypted with AES-256-GCM before it is saved. SQLite runs in memory while unlocked. This is a custom file format, not SQLCipher; the [format](docs/FORMAT.md) and [security notes](docs/SECURITY.md) explain how it works.
+SQLite runs in memory. Protected files use AES-256-GCM. The [format](docs/FORMAT.md) and [security notes](docs/SECURITY.md) explain both storage modes.
 
-The limits are **200 MB per inventory** and **20 MB per attachment**. Inventory spreadsheets allow **20,000 rows**, and BOM imports **2,000 lines**, each within a 20 MB file. Saving encrypts the whole database, so large model collections take more memory and time. URLs can be useful for larger resources.
+The limits are **200 MB per inventory** and **20 MB per attachment**. Inventory spreadsheets allow **20,000 rows**, and BOM imports **2,000 lines**, each within a 20 MB file. Saving serializes the whole database, so large model collections take more memory and time. URLs can be useful for larger resources.
 
 Old revisions and unused attachment bytes are retained for merging. Removing something from the interface does not erase it from old copies, backups, or Git history. A fresh inventory is needed if you want to leave that retained history behind.
 

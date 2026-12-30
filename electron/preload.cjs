@@ -4,7 +4,8 @@ contextBridge.exposeInMainWorld('icitDesktop', {
   setStartupVault: (enabled) => ipcRenderer.invoke('vault:set-startup', enabled),
   preserveRecovery: (bytes) => ipcRenderer.invoke('vault:preserve-recovery', bytes),
   openVault: () => ipcRenderer.invoke('vault:open'),
-  saveVault: (bytes, saveAs = false) => ipcRenderer.invoke('vault:save', bytes, saveAs),
+  saveVault: (bytes, saveAs = false, protectBackup = false) =>
+    ipcRenderer.invoke('vault:save', bytes, saveAs, protectBackup),
   detach: () => ipcRenderer.invoke('vault:detach'),
   fetchProduct: (url) => ipcRenderer.invoke('supplier:fetch', url),
   fetchAsset: (url) => ipcRenderer.invoke('asset:fetch', url),

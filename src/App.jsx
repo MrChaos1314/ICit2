@@ -5,6 +5,7 @@ import {
   Upload,
   Download,
   LockKeyhole,
+  LockKeyholeOpen,
   LayoutGrid,
   Package,
   SlidersHorizontal,
@@ -57,8 +58,9 @@ import {
 } from './lib/supplier-images';
 import { Brand, Modal, Notice, External } from './components/common';
 import { CATEGORIES, BUILTIN_PRESETS, newComponent, isLow, stockLabel } from './lib/model';
-import { seal } from './lib/crypto';
-import { cacheSet, download } from './lib/storage';
+import { createSession, unseal } from './lib/crypto';
+import { encodeInventory, PLAIN_SESSION } from './lib/inventory-file';
+import { cacheSet, cacheClear, download } from './lib/storage';
 import { searchComponents } from './lib/search';
 import { checkCount, countStatus } from './lib/counting';
 import { applyInventoryImport, removeImportHistory } from './lib/import-history';
@@ -133,7 +135,6 @@ export default function App() {
     changePreferences({ theme: next }),
   );
   const active = useRef(null),
-    cipher = useRef(null),
     queue = useRef(Promise.resolve()),
     dirty = useRef(false),
     pending = useRef(0),
@@ -141,7 +142,6 @@ export default function App() {
     locking = useRef(false);
   const open = (value) => {
     active.current = value;
-    cipher.current = value.bytes;
     setVault(value);
     restorePreferences(value.db);
     setQuery('');
@@ -160,34 +160,13 @@ export default function App() {
     locking.current = false;
     if (value.preferencesAdded && value.path) persist().catch(() => {});
   };
-  const persist = () => {
+  const queueSave = (write) => {
     const target = active.current;
-    dirty.current = true;
     pending.current++;
     setSaving(true);
     const task = queue.current
       .catch(() => {})
-      .then(async () => {
-        const bytes = await seal(target.db.export(), target.session);
-        await cacheSet({ bytes, name: target.name, savedAt: new Date().toISOString() });
-        cipher.current = bytes;
-        dirty.current = false;
-        if (target.path && window.icitDesktop) {
-          try {
-            await window.icitDesktop.saveVault(bytes);
-            setFileProblem(false);
-          } catch (e) {
-            setFileProblem(true);
-            setError(
-              `Saved in encrypted local recovery; the shared file was not updated. ${e.message}`,
-            );
-          }
-        }
-      })
-      .catch((e) => {
-        setError(e.message);
-        throw e;
-      })
+      .then(() => write(target))
       .finally(() => {
         pending.current--;
         if (!pending.current) setSaving(false);
@@ -195,6 +174,71 @@ export default function App() {
     queue.current = task;
     return task;
   };
+  const saveRecovery = (target, bytes) =>
+    cacheSet({ bytes, name: target.name, savedAt: new Date().toISOString() });
+  const persist = () => {
+    dirty.current = true;
+    return queueSave(async (target) => {
+      const bytes = await encodeInventory(target.db, target.session);
+      await saveRecovery(target, bytes);
+      target.bytes = bytes;
+      dirty.current = false;
+      if (target.path && window.icitDesktop) {
+        try {
+          await window.icitDesktop.saveVault(bytes);
+          setFileProblem(false);
+        } catch (e) {
+          setFileProblem(true);
+          setError(`Saved in local recovery. The shared file was not updated. ${e.message}`);
+        }
+      }
+    }).catch((e) => {
+      dirty.current = true;
+      setError(e.message);
+      throw e;
+    });
+  };
+  const changeProtection = ({ remove, username, password }) =>
+    queueSave(async (target) => {
+      let session;
+      if (remove) {
+        // Reauthenticate against the latest protected snapshot, including after a rekey.
+        const verified = await unseal(target.bytes, username, password);
+        verified.bytes.fill(0);
+        session = PLAIN_SESSION;
+      } else session = await createSession(username, password);
+      const bytes = await encodeInventory(target.db, session);
+      // A changed/missing bound file must leave the session and recovery in the old mode.
+      if (target.path) {
+        const result = await window.icitDesktop.saveVault(
+          bytes,
+          false,
+          target.session === PLAIN_SESSION,
+        );
+        if (!result) throw new Error('Protection change canceled.');
+      }
+      let warning = '';
+      try {
+        await saveRecovery(target, bytes);
+      } catch (e) {
+        if (!target.path) throw e;
+        // The file is already committed. Never autosave with the old session.
+        try {
+          await cacheClear();
+          warning = 'File updated. Local recovery is unavailable until your next successful save.';
+        } catch {
+          warning =
+            'File updated, but local recovery still uses the previous protection. Save again to update it.';
+        }
+      }
+      Object.assign(target, { session, bytes });
+      setVault({ ...target });
+      dirty.current = false;
+      setFileProblem(false);
+      setError(warning);
+      setNotice('');
+      return warning;
+    });
   const changed = async () => {
     setVersion((v) => v + 1);
     await persist();
@@ -240,35 +284,27 @@ export default function App() {
     setModal(null);
     setEditing(null);
   }, []);
-  const saveFile = async (saveAs = false) => {
-    await queue.current.catch(() => {});
-    // An explicit export must still work when browser recovery storage is full.
-    if (dirty.current)
-      cipher.current = await seal(active.current.db.export(), active.current.session);
-    const target = active.current;
-    if (window.icitDesktop) {
-      const result = await window.icitDesktop.saveVault(cipher.current, saveAs);
-      if (!result)
-        throw new Error(
-          'Save canceled. Your encrypted recovery copy is still available on this device.',
-        );
-      Object.assign(target, result);
-      setFileProblem(false);
-      setVault({ ...target });
-      await cacheSet({
-        bytes: cipher.current,
-        name: result.name,
-        savedAt: new Date().toISOString(),
-      }).catch((e) => setError(e.message));
-    } else
-      download(cipher.current, target.name.endsWith('.icit') ? target.name : `${target.name}.icit`);
-    dirty.current = false;
-    setNotice(
-      window.icitDesktop
-        ? 'Encrypted inventory saved.'
-        : 'Encrypted inventory downloaded. Replace the shared copy with this file to sync.',
-    );
-  };
+  const saveFile = (saveAs = false) =>
+    queueSave(async (target) => {
+      // An explicit export must still work when browser recovery storage is full.
+      if (dirty.current) target.bytes = await encodeInventory(target.db, target.session);
+      const kind = target.session === PLAIN_SESSION ? 'Unencrypted' : 'Encrypted';
+      if (window.icitDesktop) {
+        const result = await window.icitDesktop.saveVault(target.bytes, saveAs);
+        if (!result) throw new Error('Save canceled. The selected file was not updated.');
+        Object.assign(target, result);
+        setFileProblem(false);
+        setVault({ ...target });
+        await saveRecovery(target, target.bytes).catch((e) => setError(e.message));
+      } else
+        download(target.bytes, target.name.endsWith('.icit') ? target.name : `${target.name}.icit`);
+      dirty.current = false;
+      setNotice(
+        window.icitDesktop
+          ? `${kind} inventory saved.`
+          : `${kind} inventory downloaded. Replace the shared copy with this file to sync.`,
+      );
+    });
   const lock = async (options = {}) => {
     if (locking.current || !active.current) return;
     locking.current = true;
@@ -282,7 +318,6 @@ export default function App() {
       active.current.db.close();
       active.current.release?.();
       active.current = null;
-      cipher.current = null;
       await window.icitDesktop?.detach();
       setVault(null);
       setEditingFiles([]);
@@ -293,7 +328,7 @@ export default function App() {
       setError('');
       setNotice('');
     } catch (e) {
-      setError(`Could not lock safely: ${e.message}`);
+      setError(`Could not close safely: ${e.message}`);
     } finally {
       locking.current = false;
     }
@@ -329,6 +364,7 @@ export default function App() {
       if (!vault) return;
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault();
+        if (locking.current || pending.current || modal === 'transfer') return;
         saveFile().catch((e) => setError(e.message));
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
@@ -338,7 +374,7 @@ export default function App() {
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [vault]);
+  }, [vault, modal]);
   useEffect(() => {
     setLimit(100);
     setSelectedIds(new Set());
@@ -372,6 +408,9 @@ export default function App() {
     return rows;
   }, [vault, filtered, scope, version]);
   if (!vault) return <Gate onOpen={open} theme={theme} onToggleTheme={toggleTheme} />;
+  const plain = vault.session === PLAIN_SESSION;
+  const ProtectionIcon = plain ? LockKeyholeOpen : LockKeyhole;
+  const protection = plain ? 'Unencrypted' : 'Encrypted';
   const exact = components.filter((c) => c.stock.mode === 'exact'),
     approximate = components.length - exact.length,
     low = components.filter((c) => needsRestock(c, today)).length;
@@ -527,25 +566,25 @@ export default function App() {
           <button
             className="vault-indicator"
             onClick={() => lock()}
-            aria-label={`Lock storage ${vault.name}`}
-            title={`Lock ${vault.name}`}
+            aria-label={`${plain ? 'Close' : 'Lock'} storage ${vault.name}`}
+            title={`${plain ? 'Close' : 'Lock'} ${vault.name}`}
           >
             <span>
-              <LockKeyhole size={17} />
+              <ProtectionIcon size={17} />
             </span>
             <div>
               <strong>{vault.name}</strong>
-              <span className="vault-lock-label">Lock storage</span>
+              <span className="vault-lock-label">{plain ? 'Close' : 'Lock'} storage</span>
               <small>
                 {saving
-                  ? 'Encrypting changes…'
+                  ? 'Saving changes…'
                   : dirty.current
                     ? 'Save needs attention'
                     : fileProblem
                       ? 'File not updated · recovery saved'
                       : vault.path
-                        ? 'Encrypted · saved to file'
-                        : 'Encrypted · local recovery'}
+                        ? `${protection} · saved to file`
+                        : `${protection} · local recovery`}
               </small>
             </div>
           </button>
@@ -573,20 +612,28 @@ export default function App() {
             </strong>
           </div>
           <div className="topbar-actions">
-            <span className="local-pill">
-              <HardDrive size={14} />
-              Local storage
-            </span>
+            {plain ? (
+              <span className="badge warning">Unencrypted</span>
+            ) : (
+              <span className="local-pill">
+                <HardDrive size={14} />
+                Local storage
+              </span>
+            )}
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <button
               className="icon-button"
-              aria-label="Save encrypted inventory"
+              aria-label={plain ? 'Save unencrypted inventory' : 'Save encrypted inventory'}
               onClick={() => saveFile().catch((e) => setError(e.message))}
             >
               <Download size={18} />
             </button>
-            <button className="icon-button" aria-label="Lock inventory" onClick={() => lock()}>
-              <LockKeyhole size={18} />
+            <button
+              className="icon-button"
+              aria-label={plain ? 'Close inventory' : 'Lock inventory'}
+              onClick={() => lock()}
+            >
+              <ProtectionIcon size={18} />
             </button>
           </div>
         </header>
@@ -1062,10 +1109,12 @@ export default function App() {
           </section>
           <footer className="workspace-footer">
             <span>
-              <LockKeyhole size={12} />
+              <ProtectionIcon size={12} />
               {saving
-                ? 'Encrypting your changes…'
-                : 'Your inventory stays on this device until you share it.'}
+                ? 'Saving your changes…'
+                : plain
+                  ? 'Anyone with the file can read this inventory.'
+                  : 'Your inventory stays on this device until you share it.'}
             </span>
             <button className="text-button" onClick={() => setModal('transfer')}>
               Save, sync & export
@@ -1168,7 +1217,7 @@ export default function App() {
             });
             await changed();
             closeModal();
-            setNotice(`${c.name} saved to your encrypted inventory.`);
+            setNotice(`${c.name} saved to your inventory.`);
           }}
           onDelete={async (c) => {
             vault.db.remove(c);
@@ -1291,11 +1340,7 @@ export default function App() {
             restorePreferences(vault.db);
             await changed();
           }}
-          onRekey={async (session) => {
-            active.current.session = session;
-            setVault({ ...active.current });
-            await persist();
-          }}
+          onChangeProtection={changeProtection}
         />
       )}
       {modal === 'presets' && (

@@ -34,7 +34,7 @@ export function cacheDevicePreferences(values) {
     for (const id of SIDEBAR_GROUPS)
       localStorage.setItem(`icit2-nav-${id}`, values.sidebar[id] ? 'collapsed' : 'expanded');
   } catch {
-    // The encrypted inventory remains authoritative when device storage is unavailable.
+    // The inventory remains authoritative when device storage is unavailable.
   }
 }
 

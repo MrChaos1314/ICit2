@@ -36,11 +36,11 @@ To remove this user installation, delete the `icit2` application folder and `ICi
 
 ## Move your inventory to another device
 
-In ICit2, choose **Sync & export → Export encrypted .icit file**. Copy that file to the other device, open it in ICit2, and unlock it with the same inventory username and password. The file includes your parts, attachments, and preferences. Installing the application does not transfer your inventory automatically.
+In ICit2, choose **Sync & export** and export the complete `.icit` file. Copy it to the other device and open it in ICit2. Protected files require the same inventory username and password. Unencrypted files require ICit2 0.18 or newer and open without credentials. The file includes your parts, attachments, and preferences. Installing the application does not transfer your inventory automatically.
 
 Keep all devices on version 0.14 or newer when sharing inventories containing preferences. Keep an exported backup before upgrading. Updates are manual: download and install the new release.
 
-On desktop, select your local synced `.icit` file on the unlock screen and enable **Open this file automatically on this device**. The app will select it again on startup and save edits there after unlocking. You still enter your inventory username and password. Configure this separately on each computer; a Nextcloud path on one device usually differs from the path on another. Missing sync files produce a notice and are not replaced from local recovery.
+On desktop, select your local synced `.icit` file on the start screen and enable **Open this file automatically on this device**. The app selects it again on startup and saves edits there after opening. Configure this separately on each computer because a Nextcloud path on one device usually differs from the path on another. Missing sync files produce a notice and are not replaced from local recovery.
 
 ## Verify a download
 

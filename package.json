@@ -1,8 +1,8 @@
 {
   "name": "icit2",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "private": true,
-  "description": "Your components. One encrypted file. An offline electronics inventory.",
+  "description": "An offline electronics inventory with optional password protection.",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {

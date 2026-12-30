@@ -42,7 +42,7 @@ cat > "$data_dir/applications/ICit2.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=ICit2
-Comment=Encrypted electronics component inventory
+Comment=Electronics component inventory with optional encryption
 Exec="$(exec_escape "$app_dir/ICit2")"
 Path=$(desktop_escape "$app_dir")
 Icon=$(desktop_escape "$app_dir/icon.png")

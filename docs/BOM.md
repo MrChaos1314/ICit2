@@ -29,7 +29,7 @@ Levels such as “A few” or “Medium” do not imply a numeric count. For eac
 
 The receipt appears when the operation succeeds. **Start another build** deliberately starts a new consumption event; saved projects recheck stock and clear prior warning approvals. A build multiplier is chosen afresh when reopening a saved project. History receipts describe the state at that build, not necessarily today's stock.
 
-Build history, saved mappings, exclusions, and receipts are contained in the encrypted `.icit` file. Export the inventory as usual to transfer it to another device. Readable JSON export includes projects and receipts; an individual receipt can also be exported as unencrypted JSON. There is no automatic undo/replay of receipts; correct a mistaken stock count using the component editor after inspecting its receipt.
+Build history, saved mappings, exclusions, and receipts are contained in the `.icit` file. Export the inventory as usual to transfer it to another device. Readable JSON export includes projects and receipts; an individual receipt can also be exported as unencrypted JSON. There is no automatic undo/replay of receipts; correct a mistaken stock count using the component editor after inspecting its receipt.
 
 ## Multiple devices
 
