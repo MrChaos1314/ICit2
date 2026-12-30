@@ -1,6 +1,7 @@
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const path = require('node:path');
+const { realpath } = require('node:fs/promises');
 const run = promisify(execFile);
 async function git(cwd, args, binary = false) {
   try {
@@ -18,10 +19,16 @@ async function git(cwd, args, binary = false) {
 }
 async function context(file) {
   if (!file) throw new Error('Save your vault in a Git repository first.');
-  const root = await git(path.dirname(file), ['rev-parse', '--show-toplevel']);
-  const relative = path.relative(root, file).split(path.sep).join('/');
-  if (relative.startsWith('../')) throw new Error('Inventory must be inside the repository.');
-  return { root, relative };
+  // Git reports canonical paths; Windows temp folders can use an 8.3 alias.
+  // Resolve both sides before comparing, also supporting directory links.
+  const resolvedFile = await realpath(file);
+  const root = await realpath(
+    await git(path.dirname(resolvedFile), ['rev-parse', '--show-toplevel']),
+  );
+  const relative = path.relative(root, resolvedFile);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+    throw new Error('Inventory must be inside the repository.');
+  return { root, relative: relative.split(path.sep).join('/') };
 }
 async function gitAction(file, action) {
   const { root, relative } = await context(file);
