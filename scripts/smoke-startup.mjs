@@ -78,7 +78,7 @@ try {
     .getByText('13 pcs', { exact: true })
     .waitFor();
   await saveFinished(page);
-  const changed = await readFile(file);
+  let changed = await readFile(file);
   assert.notDeepEqual(changed, initial);
   assert.deepEqual(await readFile(`${file}.bak`), initial);
   await page.getByRole('button', { name: 'Lock inventory', exact: true }).click();
@@ -89,6 +89,26 @@ try {
     .filter({ has: page.getByRole('button', { name: 'Edit RP2040' }) })
     .getByText('13 pcs', { exact: true })
     .waitFor();
+  // Comparing a second file must not rebind the native autosave destination.
+  const otherFile = path.join(folder, 'other inventory.icit');
+  await writeFile(otherFile, initial);
+  await page.getByRole('button', { name: 'Compare inventories', exact: true }).click();
+  await page.getByLabel('Other inventory (.icit)', { exact: true }).setInputFiles(otherFile);
+  await page.getByLabel('Other file username').fill('startup-test');
+  await page.getByLabel('Other file password').fill('startup-test-passphrase');
+  await page.getByRole('button', { name: 'Open for comparison', exact: true }).click();
+  await page.getByText('These files are copies of the same inventory.', { exact: false }).waitFor();
+  const comparisonRow = page.locator('.comparison-table tbody tr').filter({ hasText: 'RP2040' });
+  await comparisonRow.getByText('13 pcs', { exact: true }).waitFor();
+  await comparisonRow.getByText('12 pcs', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('button', { name: 'Add one RP2040' }).click();
+  await saveFinished(page);
+  changed = await readFile(file);
+  assert.deepEqual(await readFile(otherFile), initial);
+  assert.deepEqual(JSON.parse(await readFile(path.join(profile, 'startup-vault.json'), 'utf8')), {
+    path: file,
+  });
   await app.close();
   app = null;
 
@@ -126,7 +146,7 @@ try {
     path: null,
   });
   console.log(
-    'Startup smoke passed: device-local setting, fresh-process file selection, credentials required, autosave and backup, lock/reopen, updated shared bytes, preserved recovery, unavailable sync folder, and disabling startup.',
+    'Startup smoke passed: device-local setting, fresh-process file selection, credentials required, autosave and backup, lock/reopen, read-only comparison preserves the save target, updated shared bytes, preserved recovery, unavailable sync folder, and disabling startup.',
   );
 } catch (error) {
   if (process.env.GITHUB_ACTIONS === 'true')

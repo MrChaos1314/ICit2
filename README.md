@@ -29,6 +29,7 @@ _Use the sun/moon button beside Local storage to switch themes._
 - **See component values at a glance.** The inventory's Value column shows resistance, capacitance, and inductance, including on phones. Saved attributes take priority; otherwise, ICit2 reads an unambiguous value with units from the part's name or description. Set a Resistance, Capacitance, Inductance, or Value attribute to supply or correct it. Missing or ambiguous values show a dash; viewing them never changes the inventory or fetches supplier data.
 - **Keep the useful files together.** Attach images, datasheets, footprints, symbols, schematics, and 3D models, or save their web links. Resource icons show what each part has available.
 - **Use a project BOM to update stock.** Import a bill of materials, review the suggested matches, and deduct the parts used for a build.
+- **Compare inventories for a shared project.** Open another encrypted inventory with its credentials in **Library tools → Compare inventories**. See parts and stocks side by side, then check a saved project against each inventory. [Comparison guide](docs/COMPARISON.md).
 - **Take your inventory with you.** Export the complete encrypted file, share it through Git or another file-sync tool, and review conflicting edits when two copies have changed.
 
 There is also a dark mode button on the top bar and lock screen. Sidebar sections can be folded away. Your theme, sidebar layout, inactivity-lock duration, and supplier-refresh settings are saved in the encrypted inventory and travel with it between devices. The lock screen uses the last local theme until you unlock an inventory.
@@ -70,6 +71,8 @@ Choose **Sync & export → Export encrypted .icit file** to save your inventory 
 Until you choose a file, ICit2 keeps an encrypted recovery copy on the device. In the browser, you need to export explicitly whenever you want to update the file you share or back up. Browser storage can be cleared or evicted, so keep an exported copy too.
 
 On the desktop unlock screen, choose your saved `.icit` file and enable **Open this file automatically on this device**. ICit2 then selects that file at startup and when you unlock again, reads its latest saved contents, and saves edits back to it after you enter your credentials. This also works with a local Nextcloud folder. The path is specific to this device; set it separately on other computers. No username or password is stored. To disable it, uncheck the option or choose **Forget startup file**.
+
+New installations have no startup file selected. Your file path and inventory are not included in GitHub downloads or shared with other users of the application.
 
 If the startup file is unavailable, ICit2 shows the problem and offers local recovery without creating a replacement in the sync folder. When a selected file differs from local recovery, the desktop app preserves the recovery bytes in its profile's `startup-recovery` folder before opening the file. The app displays that backup path so you can merge it if needed. These encrypted backups are retained until you remove them yourself.
 

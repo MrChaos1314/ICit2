@@ -25,6 +25,7 @@ import {
   ExternalLink,
   ClipboardList,
   RefreshCw,
+  ArrowLeftRight,
 } from 'lucide-react';
 import Gate from './components/Gate';
 import ThemeToggle from './components/ThemeToggle';
@@ -39,6 +40,7 @@ import Editor from './components/Editor';
 import ImportDialog from './components/ImportDialog';
 import TransferDialog from './components/TransferDialog';
 import BomDialog from './components/BomDialog';
+import CompareDialog from './components/CompareDialog';
 import { applyBomBuild } from './lib/bom';
 import { useSupplierRefresh } from './lib/useSupplierRefresh';
 import { cachedSupplier } from './lib/supplier-refresh';
@@ -497,6 +499,15 @@ export default function App() {
             >
               <ClipboardList size={18} />
               Project BOMs
+            </button>
+            <button
+              onClick={() => {
+                setMobileNav(false);
+                setModal('compare');
+              }}
+            >
+              <ArrowLeftRight size={18} />
+              Compare inventories
             </button>
             <button onClick={() => setModal('presets')}>
               <BookmarkPlus size={18} />
@@ -1260,6 +1271,9 @@ export default function App() {
             return result;
           }}
         />
+      )}
+      {modal === 'compare' && (
+        <CompareDialog vault={vault} components={components} onClose={closeModal} />
       )}
       {modal === 'transfer' && (
         <TransferDialog

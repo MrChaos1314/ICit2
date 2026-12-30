@@ -1,5 +1,12 @@
 # Verification
 
+Verified locally on 2026-12-30 for 0.17.0 (Linux x86_64):
+
+- **167 core/integration tests** in twenty-one files and **41 browser workflows** passed. Comparison tests cover independent IDs, supplier-qualified and alternate catalog numbers, missing/conflicting metadata, duplicates on both sides, deleted records, immutable inputs, aggregated project demand, approximate/empty stock, exclusions, invalid quantities and reference conflicts. Saved local approvals and component IDs are not reused for the other inventory.
+- The browser comparison uses two separately created inventories with different credentials. It checks wrong-password and invalid-file errors, stock differences, filtering/search, project shortages, unchanged encrypted recovery bytes, retained stock after reopening, cleared dialog state, and no external requests. Desktop, dark-mode and 390-pixel layouts were inspected.
+- The packaged Linux app passed the full desktop smoke workflow. The startup workflow additionally compares a second encrypted file, verifies its bytes remain unchanged, then confirms subsequent edits still save to the original startup file and preserve the device-local setting. Tests use disposable profiles and generated inventories.
+- The application package contains only runtime roots (`LICENSE`, `dist`, `electron`, `package.json`, `public`). The startup-setting implementation is bundled; personal `startup-vault.json` settings, inventories and profiles are not. Encryption and file format are unchanged.
+
 Verified locally on 2026-12-30 for 0.16.0 (Linux x86_64):
 
 - **152 core/integration tests** in twenty files and **40 browser workflows** passed. Startup-setting coverage checks a fresh store, rereading updated file bytes, disabling the setting, malformed settings, missing/invalid files without recreation, separate encrypted recovery backups, deduplication, and refusal to replace damaged backups.

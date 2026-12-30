@@ -177,7 +177,7 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
           </div>
         </div>
         <div className="gate-foot">
-          ICit2 <span>Component library · v0.16</span>
+          ICit2 <span>Component library · v0.17</span>
         </div>
       </section>
       <section className="gate-form-wrap">
@@ -276,7 +276,8 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
                   </label>
                   <p className="small muted">
                     After unlocking, saved changes update this file automatically. Your password is
-                    still required.
+                    still required. This choice stays on this device and is not shared with other
+                    users.
                   </p>
                 </>
               )}

@@ -1,0 +1,13 @@
+# Compare inventories
+
+Open your inventory, then choose **Library tools → Compare inventories**. Select the other person's `.icit` file and enter that file's username and password. Both files keep their own credentials. Sharing a vault and its credentials gives the recipient access to the entire inventory, including its embedded files.
+
+The **Parts** view shows your records and the other inventory's records side by side, including stock and component values. Search or filter to see matching identifiers, records needing review, missing matches, or records found only in the other file.
+
+Matching uses manufacturer part numbers or supplier-qualified catalog numbers, including alternate suppliers. Different or missing manufacturer/package information and ambiguous duplicate records require review. Names, resistance, capacitance, or inductance alone do not establish equivalence. Parts without identifiers stay separate. Check ratings, footprint and pinout before substituting a component.
+
+For **Project availability**, first save a BOM using **Project BOMs**. Choose that project and the number of builds in the comparison. Each inventory is checked separately. Repeated requirements for the same part are added together before checking its stock; excluded rows remain excluded. Unknown or approximate stock requires a physical count, and ambiguous matches cannot confirm availability. Saved choices and approvals from your own inventory are not transferred to another inventory. Explicit BOM identifiers take precedence when checking the other file.
+
+The comparison only reads a snapshot. It does not reserve stock, deduct quantities, import components, combine inventories, change preferences, or change where your inventory is saved. Close the dialog and select the file again to compare a newer copy. If the files share an inventory ID, ICit2 warns that their stock may describe the same physical parts.
+
+The desktop startup file is a separate, device-local setting. Fresh installations have none selected; your chosen path is not distributed with the application or another person's inventory.
