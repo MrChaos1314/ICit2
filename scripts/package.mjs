@@ -1,5 +1,5 @@
 import { packager } from '@electron/packager';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 const platform =
@@ -27,6 +27,9 @@ try {
     appBundleId: 'org.icit2.inventory',
     appCategoryType: 'public.app-category.productivity',
   });
+  // Packager's temporary directory is private (0700). A system installation
+  // owns this folder as root, so ordinary users need read/traverse permission.
+  if (platform === 'linux') for (const directory of output) await chmod(directory, 0o755);
   console.log(`Packaged ICit2: ${output.join(', ')}`);
 } finally {
   await rm(staging, { recursive: true, force: true });
