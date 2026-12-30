@@ -502,6 +502,15 @@ try {
   console.log(
     'Desktop smoke passed: secure renderer, encrypted save, autosave, backup, external-change protection, BOM deduction and receipt, manual supplier refresh, embedded supplier images, warning preferences, physical count confidence, duplicate cleanup, repeat-order prevention, import-history removal without stock changes, lock and reopen, media navigation, KiCad/PDF/STEP previews, selected exact/approximate stock cleared and reopened, KiCad footprint/model bundle with persistent match labels and combined storage locking, selected bulk category/resource refresh with offline PDFs, persisted collapsible sidebar, dark mode throughout with persistence after lock and reload.',
   );
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const message = (error.stack || String(error))
+      .replaceAll('%', '%25')
+      .replaceAll('\r', '%0D')
+      .replaceAll('\n', '%0A');
+    console.error(`::error::${message}`);
+  }
+  throw error;
 } finally {
   await app?.close();
   await rm(dir, { recursive: true, force: true });

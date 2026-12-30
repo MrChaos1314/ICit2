@@ -82,19 +82,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         env:
           ICIT2_SOFTWARE_GL: '1'
-      - name: Check Linux installation
+      - name: Install Debian package
         if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           sudo apt-get install -y ./release/installers/*.deb
           test -f /usr/share/applications/ICit2.desktop
-          ICIT2_DESKTOP_BINARY=/opt/ICit2/ICit2 ICIT2_SOFTWARE_GL=1 xvfb-run -a npm run test:desktop
+      - name: Check installed Debian app
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop
+        env:
+          ICIT2_DESKTOP_BINARY: /opt/ICit2/ICit2
+          ICIT2_SOFTWARE_GL: '1'
+      - name: Install Linux archive
+        if: runner.os == 'Linux'
+        run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir -p "$RUNNER_TEMP/icit2-extracted"
           tar -xzf release/installers/*.tar.gz -C "$RUNNER_TEMP/icit2-extracted"
           XDG_DATA_HOME="$RUNNER_TEMP/icit2-user-install" bash "$RUNNER_TEMP/icit2-extracted/ICit2-linux-x64/install.sh"
           desktop-file-validate "$RUNNER_TEMP/icit2-user-install/applications/ICit2.desktop"
-          ICIT2_DESKTOP_BINARY="$RUNNER_TEMP/icit2-user-install/icit2/ICit2" ICIT2_SOFTWARE_GL=1 xvfb-run -a npm run test:desktop
+      - name: Check installed Linux archive
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop
+        env:
+          ICIT2_DESKTOP_BINARY: ${{ runner.temp }}/icit2-user-install/icit2/ICit2
+          ICIT2_SOFTWARE_GL: '1'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installers-${{ matrix.platform }}
