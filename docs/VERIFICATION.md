@@ -1,5 +1,13 @@
 # Verification
 
+Release packaging checked locally on 2026-12-30 for 0.15.0 (Linux x86_64):
+
+- **148 core/integration tests** and **40 browser workflows** passed. Git path handling now resolves canonical filenames before comparing repository roots; a directory-alias regression covers the Windows path issue found by the first native Windows workflow run.
+- The Linux `.deb` and `.tar.gz` were built. The archive was extracted and installed into an isolated user directory containing spaces; desktop-entry validation and the installed application's full desktop smoke test passed. The `.deb` metadata, application-menu entry, and AppArmor profile were inspected locally; actual package installation is checked by the Ubuntu workflow.
+- Packaging stages only `dist`, `electron`, `public`, `package.json`, and `LICENSE`. The resulting ASAR file was inspected to confirm those roots. No user inventory or profile is included.
+- The release workflow checks core tests on Linux and Windows, browser tests on Linux, and native packaged/installed desktop applications on both systems before publishing. Ubuntu package installation is tested with its user-namespace restriction enabled. See the [workflow runs](https://github.com/MrChaos1314/ICit2/actions/workflows/release.yml) for the outcome of each build.
+- Electron was updated to 44.13.3, and compatible dependency fixes were applied. `npm audit --omit=dev` reported zero vulnerabilities; the complete audit still reports ten findings in development/build dependencies. No claim of an independent security audit is made.
+
 Verified locally on 2026-10-28 for 0.15.0 (Linux x86_64):
 
 - **147 core/integration tests** in nineteen files and **40 browser workflows** passed. Value-column coverage includes saved attributes, explicit unit headers, zero-ohm resistors, uncategorized order descriptions, and distinguishing inductance from DC resistance. Missing, conflicting, and range values are left unset instead of guessing from part numbers.
@@ -44,4 +52,4 @@ Earlier verification on 2026-10-03 (Linux x86_64):
 
 The user's actual LCSC order-export CSV in Downloads was verified: **62 component rows**, all valid, with manufacturer/supplier part numbers and exact quantities preserved. Its UTF-8 euro-price headers now decode correctly. The file has no category column; category fetching is available in the import preview and through supplier refresh after import. No inventory was populated from this verification, and the user's order data was not copied into the source repository. The committed example uses the same headers with fictional data. Generated KiCad/Altium exports cover BOM formats; a real project BOM from the user has not yet been validated.
 
-Windows/macOS packages and phone-specific install flows have not been tested on native devices. Phone layout was checked at a 390-pixel browser viewport. Desktop automated tests require an available display, including a virtual X display; root-only test runs disable Chromium sandboxing for the test process, while the application launcher preserves it.
+The earlier local checks above did not cover Windows/macOS packages or phone-specific install flows. Native Windows release checks are now part of the release workflow; macOS and phone installation remain untested. Phone layout was checked at a 390-pixel browser viewport. Desktop automated tests require an available display, including a virtual X display; root-only test runs disable Chromium sandboxing for the test process, while the application launcher preserves it.

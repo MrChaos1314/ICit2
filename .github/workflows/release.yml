@@ -85,9 +85,11 @@ jobs:
       - name: Check Linux installation
         if: runner.os == 'Linux'
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           sudo apt-get install -y ./release/installers/*.deb
           test -f /usr/share/applications/ICit2.desktop
           ICIT2_DESKTOP_BINARY=/opt/ICit2/ICit2 ICIT2_SOFTWARE_GL=1 xvfb-run -a npm run test:desktop
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir -p "$RUNNER_TEMP/icit2-extracted"
           tar -xzf release/installers/*.tar.gz -C "$RUNNER_TEMP/icit2-extracted"
           XDG_DATA_HOME="$RUNNER_TEMP/icit2-user-install" bash "$RUNNER_TEMP/icit2-extracted/ICit2-linux-x64/install.sh"
