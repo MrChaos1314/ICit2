@@ -113,6 +113,7 @@ test('opens, compares and merges a password-free file while keeping the active f
   await page.locator('input[type=file]').setInputFiles({ ...incoming, buffer: initial });
   await expect(page.getByText('inventory.icit', { exact: true })).toHaveCount(0);
   await expect(page.locator('.file-selection')).toContainText('other.icit');
+  page.once('dialog', (dialog) => dialog.accept());
   await button(page, 'Open without password').click();
   await expect(part(page)).toContainText('12 pcs');
   await security(page);

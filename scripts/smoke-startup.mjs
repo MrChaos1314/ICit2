@@ -91,6 +91,17 @@ try {
     .waitFor();
   // Comparing a second file must not rebind the native autosave destination.
   const otherFile = path.join(folder, 'other inventory.icit');
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, otherFile);
+  await page.getByRole('button', { name: 'Sync & export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export encrypted .icit file' }).click();
+  await page
+    .getByRole('dialog')
+    .getByText(/Autosave stays on/)
+    .waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  assert.deepEqual(await readFile(otherFile), changed);
   await writeFile(otherFile, initial);
   await page.getByRole('button', { name: 'Compare inventories', exact: true }).click();
   await page.getByLabel('Other inventory (.icit)', { exact: true }).setInputFiles(otherFile);
@@ -104,7 +115,9 @@ try {
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByRole('button', { name: 'Add one RP2040' }).click();
   await saveFinished(page);
+  const beforeAutosave = changed;
   changed = await readFile(file);
+  assert.notDeepEqual(changed, beforeAutosave);
   assert.deepEqual(await readFile(otherFile), initial);
   assert.deepEqual(JSON.parse(await readFile(path.join(profile, 'startup-vault.json'), 'utf8')), {
     path: file,

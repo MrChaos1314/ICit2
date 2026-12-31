@@ -142,3 +142,26 @@ describe('SQLite inventory', () => {
     db.close();
   });
 });
+
+it('rolls back the entire oversized change and still saves the previous inventory', async () => {
+  const db = await openDatabase();
+  try {
+    const data = new Uint8Array(20 * 1024 * 1024);
+    const ids = Array.from({ length: 9 }, (_, i) => db.attach({ name: i + '.bin', data }));
+    const original = db.put({ ...newComponent(), name: 'Large part', attachmentIds: ids });
+    // Export closes and reopens the sql.js connection. The limit must survive that.
+    expect(encodeInventory(db, PLAIN_SESSION).length).toBeGreaterThan(data.length * 9);
+    expect(() =>
+      db.transaction(() => {
+        db.put({ ...original, name: 'Should roll back' });
+        db.attach({ id: 'overflow', name: 'last.bin', data });
+      }),
+    ).toThrow(/200 MB/);
+    expect(db.attachmentInfo('overflow')).toBeNull();
+    expect(db.records('component')).toEqual([original]);
+    db.put({ ...original, name: 'Still editable' });
+    expect(encodeInventory(db, PLAIN_SESSION).length).toBeLessThan(200 * 1024 * 1024);
+  } finally {
+    db.close();
+  }
+}, 30000);

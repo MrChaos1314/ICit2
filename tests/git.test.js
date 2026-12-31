@@ -65,3 +65,25 @@ it('finds an inventory through a directory alias using the canonical Git root', 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it('commits exactly one literal Unicode filename containing brackets', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'icit2-git-name-'));
+  const git = async (...args) => (await exec('git', args, { cwd: dir })).stdout;
+  try {
+    await git('init', '--initial-branch=main');
+    await git('config', 'user.name', 'ICit2 Test');
+    await git('config', 'user.email', 'local@example.invalid');
+    const chosen = 'Geräte [1].icit',
+      other = 'Geräte 1.icit';
+    for (const file of [chosen, other]) await writeFile(path.join(dir, file), 'initial');
+    await git('add', '.');
+    await git('commit', '-m', 'Initial inventory copies');
+    for (const file of [chosen, other]) await writeFile(path.join(dir, file), 'changed');
+    await git('--literal-pathspecs', 'add', '--', chosen);
+    await gitAction(path.join(dir, chosen), 'commit');
+    expect(await git('show', '--format=', '--name-only', '-z', 'HEAD')).toBe(chosen + '\0');
+    expect(await git('diff', '--name-only', '-z')).toBe(other + '\0');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

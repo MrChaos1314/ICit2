@@ -117,9 +117,9 @@ export default function TransferDialog({
       );
       return;
     }
-    if (operation === 'commit' || operation === 'push') await onSaveFile(false);
+    if (operation === 'commit' || operation === 'push') await onSaveFile();
     if (operation === 'pull') {
-      await onSaveFile(false);
+      await onSaveFile();
       const result = await window.icitDesktop.git('pull');
       setNotice(result.message);
       await onLock({ incoming: { bytes: new Uint8Array(result.data), name: result.name } });
@@ -186,11 +186,17 @@ export default function TransferDialog({
                 disabled={busy}
                 onClick={() =>
                   action(async () => {
-                    await onSaveFile(true);
+                    const result = await onSaveFile('export');
+                    const message = plain
+                      ? 'Unencrypted inventory exported. Anyone with this file can read it.'
+                      : 'Encrypted inventory exported.';
                     setNotice(
-                      plain
-                        ? 'Unencrypted inventory exported. Anyone with this file can read it.'
-                        : 'Encrypted inventory exported. Copy this file to your other device and unlock it there.',
+                      message +
+                        (result?.copy
+                          ? ` Copy: ${result.path}. Autosave stays on ${vault.path}.`
+                          : result
+                            ? ` Autosave: ${result.path}.`
+                            : ''),
                     );
                   })
                 }
@@ -198,7 +204,31 @@ export default function TransferDialog({
                 <Download size={17} />
                 Export {plain ? 'unencrypted' : 'encrypted'} .icit file
               </button>
+              {window.icitDesktop && vault.path && (
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    action(async () => {
+                      const result = await onSaveFile('saveAs');
+                      setGit(null);
+                      setNotice(
+                        `Autosave now uses ${result.path}. Startup file: ${vault.startupPath || 'none'}.`,
+                      );
+                    })
+                  }
+                >
+                  Save as…
+                </button>
+              )}
             </div>
+            {window.icitDesktop && (
+              <p className="small muted">
+                {vault.path
+                  ? 'Export saves a copy. Save as changes the working file for this session only.'
+                  : 'The first file you save or export becomes the working file for this session.'}
+              </p>
+            )}
             <div className="instruction-steps">
               <div>
                 <b>01</b>

@@ -5,6 +5,7 @@ import { validateBomRecord } from './bom';
 import { reconcileWarningResolutions } from './warnings';
 import { reconcileCountCheck } from './counting';
 import { validateImportReceipt } from './import-history';
+import { MAX_DATABASE_BYTES } from '../../electron/inventory-format.mjs';
 import { validatePreferences } from './preferences';
 let sqlPromise;
 export async function openDatabase(bytes) {
@@ -27,6 +28,16 @@ export async function openDatabase(bytes) {
       throw new Error('Unsupported database version.');
     const check = db.exec('PRAGMA quick_check')[0]?.values[0][0];
     if (check !== 'ok') throw new Error('Database integrity check failed.');
+    const pageSize = db.exec('PRAGMA page_size')[0].values[0][0];
+    const maxPages = Math.floor(MAX_DATABASE_BYTES / pageSize);
+    const checkSize = () => {
+      // db.export() closes SQLite and would discard the pending transaction.
+      if (db.exec('PRAGMA page_count')[0].values[0][0] > maxPages)
+        throw new Error(
+          'This change would exceed the 200 MB inventory limit. No changes were applied. Use smaller files or a separate inventory.',
+        );
+    };
+    let writing = false;
     const api = {
       db,
       id: db.exec("SELECT value FROM meta WHERE key='vaultId'")[0]?.values[0][0],
@@ -47,6 +58,7 @@ export async function openDatabase(bytes) {
         return rows;
       },
       put(record, raw = false) {
+        if (!writing) return api.transaction(() => api.put(record, raw));
         const stmt = db.prepare('SELECT data FROM records WHERE id=?');
         stmt.bind([record.id]);
         let old;
@@ -84,13 +96,17 @@ export async function openDatabase(bytes) {
       },
       transaction(fn) {
         db.run('BEGIN');
+        writing = true;
         try {
           const result = fn();
+          checkSize();
           db.run('COMMIT');
           return result;
         } catch (e) {
           db.run('ROLLBACK');
           throw e;
+        } finally {
+          writing = false;
         }
       },
       attach({
@@ -100,7 +116,8 @@ export async function openDatabase(bytes) {
         kind = 'Other',
         data,
       }) {
-        if (data.length > 20 * 1024 * 1024)
+        if (!writing) return api.transaction(() => api.attach({ id, name, mime, kind, data }));
+        if ((data.byteLength ?? data.length) > 20 * 1024 * 1024)
           throw new Error('Each attachment must be 20 MB or smaller.');
         db.run('INSERT OR IGNORE INTO attachments VALUES (?, ?, ?, ?, ?)', [
           id,
@@ -109,6 +126,7 @@ export async function openDatabase(bytes) {
           kind,
           new Uint8Array(data),
         ]);
+        checkSize();
         return id;
       },
       attachment(id) {

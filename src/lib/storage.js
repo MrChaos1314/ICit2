@@ -32,19 +32,44 @@ async function cacheDb() {
       );
   });
 }
-export async function cacheGet() {
+export async function cacheGet(key = 'current') {
   const db = await cacheDb();
   return new Promise((resolve, reject) => {
-    const r = db.transaction('vaults').objectStore('vaults').get('current');
+    const r = db.transaction('vaults').objectStore('vaults').get(key);
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
-export async function cacheSet(value) {
+// Keep the most recent inventory in the original slot, so an existing profile
+// needs no migration until the user actually switches inventories. Store the
+// other snapshots once, with a small index for the locked selection screen.
+export async function recoveryList() {
+  return (await cacheGet('others')) || [];
+}
+export async function cacheSet(value, switching) {
   const db = await cacheDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('vaults', 'readwrite');
-    tx.objectStore('vaults').put(value, 'current');
+    const store = tx.objectStore('vaults');
+    try {
+      if (switching) {
+        const { previous, others, selected } = switching;
+        const remaining = others.filter(({ key }) => key !== selected);
+        if (selected) store.delete(selected);
+        if (previous && previous.inventoryId !== value.inventoryId) {
+          const key = crypto.randomUUID();
+          store.put(previous, key);
+          const { name, savedAt, inventoryId } = previous;
+          remaining.unshift({ key, name, savedAt, inventoryId });
+        }
+        store.put(remaining, 'others');
+      }
+      store.put(value, 'current');
+    } catch (error) {
+      tx.abort();
+      reject(error);
+      return;
+    }
     tx.oncomplete = resolve;
     tx.onabort = tx.onerror = () =>
       reject(

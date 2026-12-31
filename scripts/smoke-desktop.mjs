@@ -98,6 +98,16 @@ try {
   await page.getByRole('button', { name: 'Add one RP2040' }).click();
   await page.getByRole('alert').filter({ hasText: 'changed on disk' }).waitFor();
   assert.deepEqual(await readFile(file), original);
+  // A save dialog returning the active path must not reset its conflict check.
+  await page.getByRole('button', { name: 'Sync & export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export encrypted .icit file' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('alert')
+    .filter({ hasText: 'changed on disk' })
+    .waitFor();
+  assert.deepEqual(await readFile(file), original);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, copy);
@@ -105,6 +115,16 @@ try {
   await page.getByRole('button', { name: 'Export encrypted .icit file' }).click();
   await page.getByText('Encrypted inventory exported.', { exact: false }).waitFor();
   assert.equal((await readFile(copy)).subarray(0, 8).toString(), 'ICIT2DB1');
+  await page
+    .getByRole('dialog')
+    .getByText(/Autosave stays on/)
+    .waitFor();
+  await page.getByRole('button', { name: 'Save as…' }).click();
+  await page
+    .getByRole('dialog')
+    .getByText(/Autosave now uses/)
+    .waitFor();
+  assert.deepEqual(await readFile(file), original);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const beforeBuild = await readFile(copy);
   await page.getByRole('button', { name: 'Project BOMs', exact: true }).click();

@@ -4,6 +4,8 @@ const encoder = new TextEncoder();
 const plainHeader = encoder.encode('ICIT2PL1');
 const sqliteHeader = encoder.encode('SQLite format 3\0');
 export const MAX_VAULT_BYTES = 200 * 1024 * 1024;
+// Allow switching back to the protected format without increasing the file limit.
+export const MAX_DATABASE_BYTES = MAX_VAULT_BYTES - 56;
 export const PREFIX_LENGTH = plainHeader.length + sqliteHeader.length;
 
 export function isPlainInventory(bytes) {
@@ -25,8 +27,8 @@ export function plainDatabase(bytes) {
 
 export function plainInventory(database) {
   // Reserve enough room to enable password protection again at this size.
-  if (database.length > MAX_VAULT_BYTES - 56)
-    throw new Error('Vault exceeds the 200 MB limit. Remove large attachments before saving.');
+  if (database.length > MAX_DATABASE_BYTES)
+    throw new Error('Inventory exceeds the 200 MB file limit.');
   const file = new Uint8Array(plainHeader.length + database.length);
   file.set(plainHeader);
   file.set(database, plainHeader.length);

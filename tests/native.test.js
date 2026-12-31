@@ -18,6 +18,9 @@ describe('desktop file and network boundaries', () => {
       next[60] = 1;
       await atomicSave(file, next, first);
       expect(await readFile(`${file}.bak`)).toEqual(bytes);
+      const current = await readVault(file);
+      await atomicSave(file, next, current.hash);
+      expect(await readFile(`${file}.bak`)).toEqual(bytes);
       // Windows file permissions use ACLs rather than POSIX mode bits.
       if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600);
       await writeFile(file, bytes);

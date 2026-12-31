@@ -29,6 +29,8 @@ async function atomicSave(file, bytes, expectedHash, protectBackup = false) {
     throw new Error(
       'The inventory changed on disk. Your edits are safe in local recovery. Save a copy, then merge the changed file before replacing it.',
     );
+  // A no-op save must still check the observed version, but keep the last useful backup.
+  if (old?.bytes.equals(bytes)) return old.hash;
   const temp = path.join(path.dirname(file), `.${path.basename(file)}.${randomUUID()}.tmp`);
   try {
     const handle = await fs.open(temp, 'wx', 0o600);
@@ -57,4 +59,37 @@ async function atomicSave(file, bytes, expectedHash, protectBackup = false) {
     await fs.unlink(temp).catch(() => {});
   }
 }
-module.exports = { readVault, atomicSave, digest, validateInventory };
+// Dialogs can return another spelling of the working path, including a directory alias.
+async function saveTarget(bound, file) {
+  if (bound && !path.relative(bound.file, file)) return bound;
+  if (bound) {
+    const [activeDir, selectedDir] = await Promise.all(
+      [bound.file, file].map((f) =>
+        fs.realpath(path.dirname(f)).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+          return path.dirname(f);
+        }),
+      ),
+    );
+    if (
+      !path.relative(
+        path.join(activeDir, path.basename(bound.file)),
+        path.join(selectedDir, path.basename(file)),
+      )
+    )
+      return bound;
+  }
+  try {
+    if (bound && !path.relative(await fs.realpath(file), await fs.realpath(bound.file)))
+      return bound;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  try {
+    return { file, hash: (await readVault(file)).hash };
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return { file, hash: null };
+  }
+}
+module.exports = { readVault, atomicSave, digest, validateInventory, saveTarget };

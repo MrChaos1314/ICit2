@@ -9,7 +9,14 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { Brand, Field, Notice, Busy } from './common';
-import { cacheGet, cacheSet, readFile, acquireSessionLock, download } from '../lib/storage';
+import {
+  cacheGet,
+  recoveryList,
+  cacheSet,
+  readFile,
+  acquireSessionLock,
+  download,
+} from '../lib/storage';
 import { createSession } from '../lib/crypto';
 import {
   encodeInventory,
@@ -24,6 +31,9 @@ import { initializePreferences, readDevicePreferences } from '../lib/preferences
 
 export default function Gate({ onOpen, theme, onToggleTheme }) {
   const [mode, setMode] = useState('create'),
+    [others, setOthers] = useState([]),
+    [selected, setSelected] = useState(''),
+    [current, setCurrent] = useState(null),
     [cache, setCache] = useState(null),
     [file, setFile] = useState(null);
   const [username, setUsername] = useState(''),
@@ -39,11 +49,13 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
   const ProtectionIcon = plain ? LockKeyholeOpen : LockKeyhole;
   useEffect(() => {
     let active = true;
-    Promise.allSettled([cacheGet(), window.icitDesktop?.startupVault()])
-      .then(([recovery, startup]) => {
+    Promise.allSettled([cacheGet(), window.icitDesktop?.startupVault(), recoveryList()])
+      .then(([recovery, startup, list]) => {
         if (!active) return;
+        if (list.status === 'fulfilled') setOthers(list.value);
         if (recovery.status === 'fulfilled' && recovery.value) {
           setCache(recovery.value);
+          setCurrent(recovery.value);
           setMode('open');
         }
         if (startup.status === 'fulfilled' && startup.value) {
@@ -112,49 +124,112 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
         name = 'inventory.icit',
         path = '',
         recoveryBackup = '';
+      // The gate can stay open while another tab saves or changes protection.
+      // Only read the authoritative recovery snapshot after obtaining the session lock.
+      release = await acquireSessionLock();
+      const latest = await cacheGet();
+      const list = await recoveryList();
+      setCurrent(latest || null);
+      setOthers(list);
+      const fromList = mode === 'open' && !file && selected;
+      const snapshot = fromList ? await cacheGet(selected) : latest;
+      if (fromList && !snapshot) {
+        setSelected('');
+        setCache(latest);
+        throw new Error('Recovery list changed in another tab. Select the inventory again.');
+      }
+      if (!file && mode === 'open') setCache(snapshot || null);
       if (mode === 'create') {
         if (!plain && password !== confirm) throw new Error('The passwords do not match.');
         if (
-          cache &&
+          window.icitDesktop &&
+          latest &&
           !window.confirm(
-            'A recovery copy is stored on this device. Creating a new vault replaces that recovery copy. Continue only if you have exported the existing vault.',
+            'Creating an inventory replaces the local recovery copy. Continue only if you have exported the existing inventory.',
           )
-        ) {
-          setBusy(false);
+        )
           return;
-        }
-        await window.icitDesktop?.detach();
         session = plain ? PLAIN_SESSION : await createSession(username, password);
         db = await openDatabase();
         if (examples) exampleComponents().forEach((c) => db.put(c));
+        await window.icitDesktop?.detach();
       } else {
-        const source = file || cache;
+        const source = file || snapshot;
         if (!source) throw new Error('Choose an .icit inventory file first.');
-        if (!file?.path) await window.icitDesktop?.detach();
+        if (
+          !file &&
+          (plain !== isPlainInventory(source.bytes) ||
+            source.name !== cache?.name ||
+            source.inventoryId !== cache?.inventoryId)
+        ) {
+          setPassword('');
+          throw new Error(
+            'Local recovery changed in another tab. Review the current file and open it again.',
+          );
+        }
         ({ db, session } = await openInventory(source.bytes, username, password));
         bytes = new Uint8Array(source.bytes);
         name = source.name;
         path = file?.path || '';
+        if (!path) await window.icitDesktop?.detach();
       }
-      release = await acquireSessionLock();
-      if (mode === 'open' && file?.path && cache && window.icitDesktop?.preserveRecovery) {
-        const recovered = new Uint8Array(cache.bytes);
-        if (recovered.length !== file.bytes.length || recovered.some((b, i) => b !== file.bytes[i]))
-          recoveryBackup = (await window.icitDesktop.preserveRecovery(recovered)).path;
+      const archived = fromList || list.find((item) => item.inventoryId === db.id)?.key;
+      let previousRecovery = latest;
+      if (file && latest) {
+        const previous = archived ? await cacheGet(archived) : latest;
+        const recovered = new Uint8Array(previous.bytes);
+        if (recovered.length !== bytes.length || recovered.some((b, i) => b !== bytes[i])) {
+          if (path && window.icitDesktop?.preserveRecovery)
+            recoveryBackup = (await window.icitDesktop.preserveRecovery(recovered)).path;
+          else {
+            const same = previous.inventoryId === db.id;
+            const message = same
+              ? 'This file may be older. Replace the different local recovery copy? Cancel to download that copy first.'
+              : 'The previous recovery copy will stay available under Local inventories. Continue?';
+            if (
+              !window.confirm(
+                previous.name +
+                  ' · ' +
+                  new Date(previous.savedAt).toLocaleString() +
+                  '\n' +
+                  message,
+              )
+            )
+              return;
+          }
+        } else if (!archived) {
+          // A legacy recovery may not have an inventory id yet.
+          previousRecovery = null;
+        }
       }
       const preferencesAdded = initializePreferences(db, { ...readDevicePreferences(), theme });
       if (!bytes || preferencesAdded) bytes = await encodeInventory(db, session);
-      await cacheSet({ bytes, name, savedAt: new Date().toISOString() });
+      const switching = !window.icitDesktop && (file || mode === 'create' || fromList);
+      if (switching || file || mode === 'create' || preferencesAdded || !snapshot?.inventoryId)
+        await cacheSet(
+          { bytes, inventoryId: db.id, name, savedAt: new Date().toISOString() },
+          switching && { previous: previousRecovery, others: list, selected: archived },
+        );
       setPassword('');
       setConfirm('');
-      onOpen({ db, session, name, path, bytes, release, preferencesAdded, recoveryBackup });
+      onOpen({
+        db,
+        session,
+        name,
+        path,
+        startupPath,
+        bytes,
+        release,
+        preferencesAdded,
+        recoveryBackup,
+      });
       db = null;
       release = null;
     } catch (err) {
-      db?.close();
-      release?.();
       setError(err.message);
     } finally {
+      db?.close();
+      release?.();
       setBusy(false);
     }
   };
@@ -256,6 +331,36 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
                     onChange={choose}
                   />
                 </label>
+              )}
+              {!window.icitDesktop && !file && current && others.length > 0 && (
+                <Field label="Local inventories">
+                  <select
+                    value={selected}
+                    disabled={busy}
+                    onChange={async (event) => {
+                      const key = event.target.value;
+                      setBusy(true);
+                      setPassword('');
+                      setError('');
+                      try {
+                        const recovery = await cacheGet(key || 'current');
+                        if (!recovery) throw new Error('Recovery list changed. Reload this page.');
+                        setSelected(key);
+                        setCache(recovery);
+                      } catch (error) {
+                        setError(error.message);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {[{ ...current, key: '' }, ...others].map((item, index) => (
+                      <option key={item.key} value={item.key}>
+                        {index + 1}. {item.name} · {new Date(item.savedAt).toLocaleString()}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               )}
               {file ? (
                 <p className="file-selection">

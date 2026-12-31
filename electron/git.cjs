@@ -5,14 +5,14 @@ const { realpath } = require('node:fs/promises');
 const run = promisify(execFile);
 async function git(cwd, args, binary = false) {
   try {
-    const { stdout } = await run('git', args, {
+    const { stdout } = await run('git', ['--literal-pathspecs', ...args], {
       cwd,
       timeout: 60000,
       maxBuffer: 210 * 1024 * 1024,
       encoding: binary ? 'buffer' : 'utf8',
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' },
     });
-    return binary ? stdout : stdout.trim();
+    return binary || args.includes('-z') ? stdout : stdout.trim();
   } catch (e) {
     throw new Error(String(e.stderr || e.message).slice(0, 2000));
   }
@@ -44,10 +44,10 @@ async function gitAction(file, action) {
     return { root, branch, upstream: remote, status: await status() };
   }
   if (action === 'commit') {
-    const staged = await git(root, ['diff', '--cached', '--name-only']);
+    const staged = await git(root, ['diff', '--cached', '--name-only', '-z']);
     if (
       staged
-        .split('\n')
+        .split('\0')
         .filter(Boolean)
         .some((f) => f !== relative)
     )
@@ -55,7 +55,7 @@ async function gitAction(file, action) {
         'Other files are staged in this repository. Commit or unstage them before committing the inventory here.',
       );
     await git(root, ['add', '--', relative]);
-    const changes = await git(root, ['diff', '--cached', '--name-only', '--', relative]);
+    const changes = await git(root, ['diff', '--cached', '--name-only', '-z', '--', relative]);
     if (!changes) return { message: 'Inventory already committed.' };
     return {
       message: await git(root, [

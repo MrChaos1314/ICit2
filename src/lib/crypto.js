@@ -1,4 +1,4 @@
-import { MAX_VAULT_BYTES } from '../../electron/inventory-format.mjs';
+import { MAX_DATABASE_BYTES, MAX_VAULT_BYTES } from '../../electron/inventory-format.mjs';
 
 const MAGIC = new TextEncoder().encode('ICIT2DB1');
 const HEADER_SIZE = 40;
@@ -41,8 +41,8 @@ export async function createSession(username, password) {
 }
 
 export async function seal(bytes, session) {
-  if (bytes.length > MAX_VAULT_BYTES - 56)
-    throw new Error('Vault exceeds the 200 MB limit. Remove large attachments before saving.');
+  if (bytes.length > MAX_DATABASE_BYTES)
+    throw new Error('Inventory exceeds the 200 MB file limit.');
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const aad = header(session.salt, iv);
   const encrypted = await crypto.subtle.encrypt(

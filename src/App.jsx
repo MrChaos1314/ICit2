@@ -175,7 +175,12 @@ export default function App() {
     return task;
   };
   const saveRecovery = (target, bytes) =>
-    cacheSet({ bytes, name: target.name, savedAt: new Date().toISOString() });
+    cacheSet({
+      bytes,
+      inventoryId: target.db.id,
+      name: target.name,
+      savedAt: new Date().toISOString(),
+    });
   const persist = () => {
     dirty.current = true;
     return queueSave(async (target) => {
@@ -212,7 +217,7 @@ export default function App() {
       if (target.path) {
         const result = await window.icitDesktop.saveVault(
           bytes,
-          false,
+          'save',
           target.session === PLAIN_SESSION,
         );
         if (!result) throw new Error('Protection change canceled.');
@@ -233,7 +238,7 @@ export default function App() {
       }
       Object.assign(target, { session, bytes });
       setVault({ ...target });
-      dirty.current = false;
+      dirty.current = Boolean(warning);
       setFileProblem(false);
       setError(warning);
       setNotice('');
@@ -284,26 +289,41 @@ export default function App() {
     setModal(null);
     setEditing(null);
   }, []);
-  const saveFile = (saveAs = false) =>
+  const saveFile = (mode = 'save') =>
     queueSave(async (target) => {
-      // An explicit export must still work when browser recovery storage is full.
+      // Export is still possible while recovery storage is unavailable.
       if (dirty.current) target.bytes = await encodeInventory(target.db, target.session);
       const kind = target.session === PLAIN_SESSION ? 'Unencrypted' : 'Encrypted';
+      let result;
       if (window.icitDesktop) {
-        const result = await window.icitDesktop.saveVault(target.bytes, saveAs);
+        result = await window.icitDesktop.saveVault(target.bytes, mode);
         if (!result) throw new Error('Save canceled. The selected file was not updated.');
+        if (result.copy) {
+          setNotice(`${kind} copy exported to ${result.path}. Working file: ${target.path}`);
+          return result;
+        }
         Object.assign(target, result);
         setFileProblem(false);
         setVault({ ...target });
-        await saveRecovery(target, target.bytes).catch((e) => setError(e.message));
-      } else
+      } else {
         download(target.bytes, target.name.endsWith('.icit') ? target.name : `${target.name}.icit`);
-      dirty.current = false;
+      }
+      if (dirty.current || result) {
+        try {
+          await saveRecovery(target, target.bytes);
+          dirty.current = false;
+          setError('');
+        } catch (error) {
+          dirty.current = true;
+          setError(`Local recovery is out of date. Save again before closing. ${error.message}`);
+        }
+      }
       setNotice(
-        window.icitDesktop
+        result
           ? `${kind} inventory saved.`
           : `${kind} inventory downloaded. Replace the shared copy with this file to sync.`,
       );
+      return result;
     });
   const lock = async (options = {}) => {
     if (locking.current || !active.current) return;

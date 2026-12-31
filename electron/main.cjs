@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, protocol } = require('electron');
 const path = require('node:path');
-const { readVault, atomicSave } = require('./vault-file.cjs');
+const { readVault, atomicSave, saveTarget } = require('./vault-file.cjs');
 const { fetchPublic } = require('./network.cjs');
 const { gitAction } = require('./git.cjs');
 const { startupVaultStore } = require('./startup-vault.cjs');
@@ -129,23 +129,21 @@ if (primary)
         return { data: new Uint8Array(bytes), name: path.basename(file), path: file };
       }),
     );
-    handle('vault:save', (input, saveAs, protectBackup) =>
+    handle('vault:save', (input, mode, protectBackup) =>
       serial(async () => {
+        if (!['save', 'export', 'saveAs'].includes(mode)) throw new Error('Invalid save mode.');
         const bytes = Buffer.from(input);
         let target = bound;
-        if (!target || saveAs) {
+        if (!target || mode !== 'save') {
           const result = await dialog.showSaveDialog(win, {
-            defaultPath: bound?.file || 'inventory.icit',
+            defaultPath:
+              bound && mode === 'export'
+                ? path.join(path.dirname(bound.file), path.parse(bound.file).name + '-copy.icit')
+                : bound?.file || 'inventory.icit',
             filters: [{ name: 'ICit2 inventory', extensions: ['icit'] }],
           });
           if (result.canceled) return null;
-          let hash = null;
-          try {
-            hash = (await readVault(result.filePath)).hash;
-          } catch (e) {
-            if (e.code !== 'ENOENT') throw e;
-          }
-          target = { file: result.filePath, hash };
+          target = await saveTarget(bound, result.filePath);
         }
         const hash = await atomicSave(
           target.file,
@@ -153,6 +151,8 @@ if (primary)
           target.hash,
           protectBackup === true && target === bound,
         );
+        if (mode === 'export' && bound && target !== bound)
+          return { copy: true, path: target.file };
         bound = { file: target.file, hash };
         return { path: bound.file, name: path.basename(bound.file) };
       }),
