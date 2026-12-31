@@ -50,7 +50,7 @@ If the Linux build is already prepared, run this from the project folder as your
 ./start.sh
 ```
 
-The launcher prefers `release/ICit2-linux-x64/ICit2`. That packaged app does not need Node.js installed. There is also an `ICit2.desktop` launcher in the project folder.
+The launcher prefers `release/ICit2-linux-x64/ICit2`. That packaged app does not need Node.js installed. On Linux, run `npm run shortcut` to generate an executable `ICit2.desktop` in the project folder. Run it again after moving the checkout. The installer uses the same launcher template for the application menu.
 
 To build from source, install **Node.js 22.13 or newer** and npm, then run:
 

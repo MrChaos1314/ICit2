@@ -34,6 +34,10 @@ You can run `./ICit2` directly from the extracted folder without installing. Kee
 
 To remove this user installation, delete the `icit2` application folder and `ICit2.desktop` menu entry above. Your profile under `~/.config/icit2` is separate; keep it if it contains recovery data.
 
+## Linux source checkout
+
+Run `npm run shortcut` in the checkout to create a local `ICit2.desktop` launcher for `start.sh`. Regenerate it after moving the folder. The generated absolute paths stay outside Git. This command leaves the installed application and menu entry unchanged.
+
 ## Move your inventory to another device
 
 In ICit2, choose **Sync & export** and export the complete `.icit` file. Copy it to the other device and open it in ICit2. Protected files require the same inventory username and password. Unencrypted files require ICit2 0.18 or newer and open without credentials. The file includes your parts, attachments, and preferences. Installing the application does not transfer your inventory automatically.
