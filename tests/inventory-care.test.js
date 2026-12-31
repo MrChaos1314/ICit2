@@ -246,6 +246,45 @@ describe('file and order import history', () => {
     expect(() => applyInventoryImport(db, second)).toThrow('already imported');
     db.close();
   });
+  it('leaves repeated lines open when skipped, and adds them exactly once', async () => {
+    const req = await request(`${header}\nC111,TEST1,Maker,5\nC111,TEST1,Maker,7`);
+    for (const duplicateMode of ['skip', 'add-stock', 'separate']) {
+      const db = await openDatabase();
+      const { receipt, records } = applyInventoryImport(db, { ...req, duplicateMode });
+      if (duplicateMode === 'skip') {
+        expect(records[0].stock.count).toBe(5);
+        expect(receipt.rowNumbers).toEqual([2]);
+        expect(applyInventoryImport(db, req).receipt.rowNumbers).toEqual([3]);
+      } else expect(receipt.rowNumbers).toEqual([2, 3]);
+      expect(db.records('component').map((c) => c.stock.count)).toEqual(
+        duplicateMode === 'separate' ? [5, 7] : [12],
+      );
+      expect(() => applyInventoryImport(db, req)).toThrow('already imported');
+      db.close();
+    }
+  });
+  it('resumes only the remaining lines of a confirmed identical purchase after reopening', async () => {
+    const db = await openDatabase();
+    const req = await request();
+    applyInventoryImport(db, { ...req, orderReference: 'A' });
+    const repeat = { ...req, orderReference: 'B' };
+    applyInventoryImport(db, {
+      ...repeat,
+      differentOrder: true,
+      rows: req.rows.map((r, i) => ({ ...r, selected: i === 0 })),
+    });
+    const reopened = await openDatabase(db.export());
+    db.close();
+    const check = inspectImport(req.identity, ' b ', reopened.records('import'));
+    expect([...check.usedRowNumbers]).toEqual([2]);
+    expect(applyInventoryImport(reopened, repeat).receipt.rowNumbers).toEqual([3]);
+    expect(reopened.records('component').map((c) => c.stock.count)).toEqual([20, 40]);
+    for (const ref of ['A', 'B', 'C'])
+      expect(() => applyInventoryImport(reopened, { ...req, orderReference: ref })).toThrow(
+        'already imported',
+      );
+    reopened.close();
+  });
   it('recognizes the same order reference with modified quantities and permits genuinely new order lines', async () => {
     const db = await openDatabase(),
       req = await request(`${header}\nC111,TEST1,Maker,10`);

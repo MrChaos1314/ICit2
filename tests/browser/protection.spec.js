@@ -139,3 +139,51 @@ test('opens, compares and merges a password-free file while keeping the active f
   await button(page, 'Lock inventory').click();
   await expect(field(page, 'Vault password')).toBeVisible();
 });
+
+test('refreshes stale merge choices when local preferences change during review', async ({
+  page,
+  browser,
+}) => {
+  await create(page, true);
+  const original = await exportFile(page, 'unencrypted');
+  const other = await browser.newPage();
+  let incoming;
+  try {
+    await other.goto('/');
+    await button(other, 'Open inventory').click();
+    await other
+      .locator('input[type=file]')
+      .setInputFiles({
+        name: 'initial.icit',
+        mimeType: 'application/octet-stream',
+        buffer: original,
+      });
+    await button(other, 'Open without password').click();
+    await button(other, 'Close inventory').waitFor();
+    await button(other, 'Switch to dark mode').click();
+    await button(other, 'Switch to light mode').waitFor();
+    incoming = await exportFile(other, 'unencrypted');
+  } finally {
+    await other.close();
+  }
+  await button(page, 'Sync & export').click();
+  await button(page, 'Merge a copy').click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'edited.icit', mimeType: 'application/octet-stream', buffer: incoming });
+  await button(page, 'Open & compare').click();
+  await expect(page.getByText(/1 automatic updates/)).toBeVisible();
+  await button(page, 'Security').click();
+  const minutes = page.getByLabel('Close after inactivity');
+  await minutes.selectOption('5');
+  await button(page, 'Merge a copy').click();
+  await button(page, 'Apply reviewed merge').click();
+  await expect(page.getByText(/Inventory changed since review/)).toBeVisible();
+  await expect(page.getByText(/0 automatic updates.*1 records/)).toBeVisible();
+  await expect(button(page, 'Apply reviewed merge')).toBeDisabled();
+  await page.getByRole('radio', { name: /This device/ }).check();
+  await button(page, 'Apply reviewed merge').click();
+  await expect(page.getByText(/Copies merged/)).toBeVisible();
+  await button(page, 'Security').click();
+  await expect(minutes).toHaveValue('5');
+});

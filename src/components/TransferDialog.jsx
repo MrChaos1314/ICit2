@@ -11,7 +11,8 @@ import {
 import { Modal, Field, Notice, Busy } from './common';
 import { readFile, download } from '../lib/storage';
 import { isPlainInventory, openInventory, PLAIN_SESSION } from '../lib/inventory-file';
-import { mergePlan, resolveConflict, stockLabel } from '../lib/model';
+import { reviewMerge } from '../lib/inventory-merge';
+import { stockLabel } from '../lib/model';
 import { exportWorkbook } from '../lib/importers';
 import { preferencesSummary } from '../lib/preferences';
 
@@ -98,7 +99,7 @@ export default function TransferDialog({
       );
     }
     incoming.current = db;
-    setPlan(mergePlan(vault.db.records(undefined, true), db.records(undefined, true)));
+    setPlan(reviewMerge(vault.db, db));
     setChoices({});
     setPassword('');
   };
@@ -426,13 +427,13 @@ export default function TransferDialog({
                   }
                   onClick={() =>
                     action(async () => {
-                      const records = [
-                        ...plan.updates,
-                        ...plan.conflicts.map((c) =>
-                          resolveConflict(c.local, c.incoming, choices[c.local.id]),
-                        ),
-                      ];
-                      await onMerge(records, incoming.current.attachments());
+                      if (!(await onMerge(incoming.current, plan, choices))) {
+                        setPlan(reviewMerge(vault.db, incoming.current));
+                        setChoices({});
+                        throw new Error(
+                          'Inventory changed since review. Check the refreshed comparison and choose again. No changes were applied.',
+                        );
+                      }
                       setPlan(null);
                       setNotice(
                         plain

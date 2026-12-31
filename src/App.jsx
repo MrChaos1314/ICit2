@@ -63,6 +63,7 @@ import { encodeInventory, PLAIN_SESSION } from './lib/inventory-file';
 import { cacheSet, cacheClear, download } from './lib/storage';
 import { searchComponents } from './lib/search';
 import { checkCount, countStatus } from './lib/counting';
+import { applyReviewedMerge } from './lib/inventory-merge';
 import { applyInventoryImport, removeImportHistory } from './lib/import-history';
 import { applyDuplicateMerge } from './lib/duplicates';
 import CountDialog from './components/CountDialog';
@@ -1352,13 +1353,11 @@ export default function App() {
           onLock={lock}
           autoLock={autoLock}
           setAutoLock={(n) => changePreferences({ autoLock: n })}
-          onMerge={async (records, attachments) => {
-            vault.db.transaction(() => {
-              attachments.forEach((a) => vault.db.attach(a));
-              records.forEach((r) => vault.db.put(r, true));
-            });
+          onMerge={async (incoming, plan, choices) => {
+            if (!applyReviewedMerge(vault.db, incoming, plan, choices)) return false;
             restorePreferences(vault.db);
             await changed();
+            return true;
           }}
           onChangeProtection={changeProtection}
         />

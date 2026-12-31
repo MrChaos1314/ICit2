@@ -10,6 +10,7 @@ vi.mock('sql.js', async (importOriginal) => {
       }),
   };
 });
+import { reviewMerge, applyReviewedMerge } from '../src/lib/inventory-merge';
 import { openDatabase } from '../src/lib/database';
 import { encodeInventory, openInventory, PLAIN_SESSION } from '../src/lib/inventory-file';
 import { createSession } from '../src/lib/crypto';
@@ -23,6 +24,25 @@ import {
   warningState,
 } from '../src/lib/warnings';
 describe('SQLite inventory', () => {
+  it('rejects stale automatic updates and choices before copying any attachments', async () => {
+    const db = await openDatabase();
+    const part = db.put({ ...newComponent(), name: 'Original' });
+    const incoming = await openDatabase(db.export());
+    const file = incoming.attach({ name: 'remote.txt', data: new Uint8Array([5]) });
+    incoming.put({ ...part, name: 'Remote', attachmentIds: [file] });
+    const plan = reviewMerge(db, incoming);
+    expect(plan.updates).toHaveLength(1);
+    const local = db.put({ ...part, name: 'Local' });
+    expect(applyReviewedMerge(db, incoming, plan, {})).toBe(false);
+    const conflict = reviewMerge(db, incoming);
+    expect(conflict.conflicts).toHaveLength(1);
+    db.remove(local);
+    expect(applyReviewedMerge(db, incoming, conflict, { [part.id]: 'incoming' })).toBe(false);
+    expect(db.records('component')).toEqual([]);
+    expect(db.attachment(file)).toBeNull();
+    db.close();
+    incoming.close();
+  });
   it('keeps preferences, identity, revisions and attachments through both protection changes', async () => {
     const db = await openDatabase();
     const aid = db.attach({ name: 'demo.bin', data: new Uint8Array([0, 1, 255]) });

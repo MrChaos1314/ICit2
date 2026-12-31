@@ -196,51 +196,70 @@ export function mapImportRows(rows, mapping, supplier = 'LCSC') {
     return { ...row, component: c, error, selected: !error };
   });
 }
-export function duplicatesOf(c, existing) {
-  const norm = (v) => (v || '').trim().toLowerCase();
-  return existing.filter(
-    (e) =>
-      (c.supplierPart &&
-        componentIdentities(e).some(
-          (i) =>
-            norm(i.supplierPart) === norm(c.supplierPart) && norm(i.supplier) === norm(c.supplier),
-        )) ||
-      (c.mpn && norm(e.mpn) === norm(c.mpn) && norm(e.manufacturer) === norm(c.manufacturer)),
-  );
+const importKey = (kind, owner, part) =>
+  JSON.stringify([kind, (owner || '').trim().toLowerCase(), part.trim().toLowerCase()]);
+
+// For a purchase we need to distinguish no match, one record and ambiguity.
+// Keep at most two distinct records per key, even for long runs of the same SKU.
+export function importIndex(existing = []) {
+  const buckets = new Map();
+  const track = (key, c) => {
+    const matches = buckets.get(key);
+    if (!matches) buckets.set(key, [c]);
+    else if (matches.length === 1 && matches[0].id !== c.id) matches.push(c);
+  };
+  function add(c) {
+    for (const i of componentIdentities(c)) {
+      if (i.supplierPart) track(importKey('sku', i.supplier, i.supplierPart), c);
+    }
+    if (c.mpn) track(importKey('mpn', c.manufacturer, c.mpn), c);
+  }
+  function matches(c) {
+    const sku = c.supplierPart && buckets.get(importKey('sku', c.supplier, c.supplierPart));
+    const mpn = c.mpn && buckets.get(importKey('mpn', c.manufacturer, c.mpn));
+    if (!sku) return mpn || [];
+    if (!mpn || sku.length > 1 || (mpn.length === 1 && sku[0].id === mpn[0].id)) return sku;
+    return mpn.length > 1 ? mpn : [sku[0], mpn[0]];
+  }
+  existing.forEach(add);
+  return { add, matches, has: (c) => matches(c).length > 0 };
 }
 export function duplicateOf(c, existing) {
-  return duplicatesOf(c, existing)[0];
+  return importIndex(existing).matches(c)[0];
 }
-export function prepareImport(rows, existing, duplicateMode) {
-  const staged = [...existing],
-    result = [];
-  for (const row of rows.filter((r) => r.selected && !r.error)) {
-    const c = row.component,
-      duplicate = duplicateOf(c, staged);
-    if (duplicate && duplicateMode === 'skip') continue;
-    if (duplicate && duplicateMode === 'add-stock') {
-      if (duplicatesOf(c, staged).length > 1)
+export function planImport(rows, existing, duplicateMode) {
+  const staged = importIndex(existing);
+  const result = new Map(),
+    applied = [];
+  for (const row of rows) {
+    if (!row.selected || row.error) continue;
+    const c = row.component;
+    const [match, ambiguous] = staged.matches(c);
+    if (match && duplicateMode === 'skip') continue;
+    if (match && duplicateMode === 'add-stock') {
+      if (ambiguous)
         throw new Error(
           `${c.name}: more than one existing record matches. Use Duplicate cleanup first, or keep this purchase as a separate record.`,
         );
+      const duplicate = result.get(match.id) || match;
       if (duplicate.stock.mode !== 'exact' || c.stock.mode !== 'exact')
         throw new Error(
           `${c.name}: adding quantities requires exact counts on both records. Choose “Skip duplicates” or edit stock manually.`,
         );
-      const updated = {
+      result.set(duplicate.id, {
         ...duplicate,
         stock: { ...duplicate.stock, count: duplicate.stock.count + c.stock.count },
-      };
-      staged.splice(staged.indexOf(duplicate), 1, updated);
-      const ri = result.findIndex((x) => x.id === updated.id);
-      if (ri >= 0) result[ri] = updated;
-      else result.push(updated);
+      });
     } else {
-      staged.push(c);
-      result.push(c);
+      staged.add(c);
+      result.set(c.id, c);
     }
+    applied.push(row);
   }
-  return result;
+  return { records: [...result.values()], applied };
+}
+export function prepareImport(rows, existing, duplicateMode) {
+  return planImport(rows, existing, duplicateMode).records;
 }
 export function exportWorkbook(components, format = 'xlsx') {
   const safe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);

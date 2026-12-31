@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload, FileSpreadsheet, Link, Check, Download, Trash2 } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
-import { IMPORT_FIELDS, readWorkbook, mapImportRows, duplicateOf } from '../lib/importers';
+import { IMPORT_FIELDS, readWorkbook, mapImportRows, importIndex } from '../lib/importers';
 import { fetchCategoryFor, fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
 import { fetchSupplierImage } from '../lib/supplier-images';
 import { readFile, download } from '../lib/storage';
@@ -142,14 +142,20 @@ export default function ImportDialog({
     setFetchingCategories(false);
     setBusy(false);
   };
+  const existingIndex = useMemo(() => importIndex(existing), [existing]);
   const duplicateCount = useMemo(
-    () => rows?.filter((r) => duplicateOf(r.component, existing)).length || 0,
-    [rows, existing],
+    () => rows?.filter((r) => existingIndex.has(r.component)).length || 0,
+    [rows, existingIndex],
   );
   const selectedRows = eligible(rows);
-  const selectedDuplicateCount = selectedRows.filter((r) =>
-    duplicateOf(r.component, existing),
-  ).length;
+  const selectedDuplicateCount = selectedRows.filter((r) => existingIndex.has(r.component)).length;
+  const repeated = new Set();
+  const orderIndex = importIndex();
+  for (const row of selectedRows) {
+    if (orderIndex.has(row.component)) repeated.add(row);
+    else if (duplicates !== 'skip' || !existingIndex.has(row.component))
+      orderIndex.add(row.component);
+  }
   const allSelectedSkipped =
     duplicates === 'skip' &&
     selectedRows.length > 0 &&
@@ -395,11 +401,18 @@ export default function ImportDialog({
                 {rows && (
                   <>
                     <Notice>
-                      {eligible(rows).length} selected · {rows.filter((r) => r.error).length}{' '}
-                      invalid · {duplicateCount} matching existing parts. Edit names, categories,
-                      and owned quantities below; open a component after import to adjust all its
-                      fields.
+                      {selectedRows.length} selected · {rows.filter((r) => r.error).length} invalid
+                      · {duplicateCount} matching existing parts. Edit names, categories, and owned
+                      quantities below; open a component after import to adjust all its fields.
                     </Notice>
+                    {repeated.size > 0 && (
+                      <Notice>
+                        {repeated.size} repeated {repeated.size === 1 ? 'line' : 'lines'} in this
+                        order.
+                        {duplicates === 'skip' &&
+                          ' Skipped lines stay available for a later import. Choose Add quantities to count all selected lines.'}
+                      </Notice>
+                    )}
                     {check.receipts.length > 0 && (
                       <Notice>
                         <strong>Previously imported order or file.</strong>{' '}
@@ -627,7 +640,11 @@ export default function ImportDialog({
                                 <span className={r.error ? 'text-danger' : 'muted'}>
                                   {r.error ||
                                     (processed(r, i) ? 'Already imported' : '') ||
-                                    (duplicateOf(r.component, existing) ? 'Duplicate' : 'Ready')}
+                                    (repeated.has(r)
+                                      ? 'Repeated in this order'
+                                      : existingIndex.has(r.component)
+                                        ? 'Duplicate'
+                                        : 'Ready')}
                                 </span>
                                 {r.categoryFetchNote && (
                                   <small className="import-category-source">
@@ -716,9 +733,9 @@ export default function ImportDialog({
         ) : (
           <>
             <Notice>
-              Import history is saved inside this inventory and shared with it. Earlier
-              imports are unknown until you register their files. Sync the latest inventory before
-              importing an order on another device.
+              Import history is saved inside this inventory and shared with it. Earlier imports are
+              unknown until you register their files. Sync the latest inventory before importing an
+              order on another device.
             </Notice>
             <p className="small muted">
               If a record is blocking a purchase incorrectly, remove it from history. This leaves

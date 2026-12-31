@@ -391,3 +391,17 @@ test('select all covers unloaded matches, supports deselection, and clears when 
   await expect(row(page, 'Batch 104')).toContainText('0 pcs');
   await expect(page.locator('.inventory-table .stock-badge')).toHaveText(Array(105).fill('0 pcs'));
 });
+
+test('flags repeats within the sheet and leaves skipped lines available', async ({ page }) => {
+  await create(page);
+  const text = 'Name,LCSC Part Number,Quantity\nResistor,C10001,5\nResistor,C10001,7';
+  await preview(page, text);
+  await expect(page.getByText('Repeated in this order', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Import selected parts' }).click();
+  await expect(row(page, 'Resistor')).toContainText('5 pcs');
+  await preview(page, text);
+  await expect(page.getByLabel('Select row 2', { exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Select row 3', { exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Add quantities to existing stock' }).click();
+  await expect(row(page, 'Resistor')).toContainText('12 pcs');
+});

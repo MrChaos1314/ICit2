@@ -1,4 +1,4 @@
-import { prepareImport, duplicateOf } from './importers';
+import { planImport, importIndex } from './importers';
 
 const norm = (value) =>
   String(value ?? '')
@@ -105,9 +105,13 @@ export function inspectImport(identity, orderReference, history, differentOrder 
     ref &&
     similar.every((r) => norm(r.orderReference) !== ref) &&
     !sameOrder.length;
-  const receipts = [
-    ...new Map([...sameOrder, ...(canSeparate ? [] : similar)].map((r) => [r.id, r])).values(),
-  ];
+  // A confirmed repeat purchase has its own progress, even when the file is
+  // byte-for-byte identical. Also recognize partial receipts from older versions.
+  const resume = sameOrder.some((r) => r.separateOrder || similar.includes(r));
+  const receipts =
+    canSeparate || resume
+      ? sameOrder
+      : [...new Map([...sameOrder, ...similar].map((r) => [r.id, r])).values()];
   return {
     receipts,
     similar,
@@ -129,6 +133,7 @@ export function inspectImport(identity, orderReference, history, differentOrder 
         .filter((r) => r.fileHash === identity.fileHash && r.sheet === identity.sheet)
         .flatMap((r) => r.rowNumbers || []),
     ),
+    separateOrder: Boolean(canSeparate || sameOrder.some((r) => r.separateOrder)),
     requiresNewOrder: !!(differentOrder && !canSeparate),
   };
 }
@@ -204,20 +209,16 @@ export function applyInventoryImport(
     if (!selected.length)
       throw new Error('These selected order lines were already imported. Stock was not changed.');
     const existing = db.records('component');
-    if (
-      !registerOnly &&
-      duplicateMode !== 'skip' &&
-      selected.some((r) => duplicateOf(r.component, existing)) &&
-      !acknowledgeExisting
-    )
+    const index =
+      !registerOnly && duplicateMode !== 'skip' && !acknowledgeExisting
+        ? importIndex(existing)
+        : null;
+    if (index && selected.some((r) => index.has(r.component)))
       throw new Error(
         'Confirm that matching parts belong to a new purchase before adding stock or separate records.',
       );
-    if (!registerOnly) records = prepareImport(selected, existing, duplicateMode);
-    // Skipped duplicates are not marked received: they can still be reviewed later.
-    const applied = registerOnly
-      ? selected
-      : selected.filter((r) => duplicateMode !== 'skip' || !duplicateOf(r.component, existing));
+    let applied = selected;
+    if (!registerOnly) ({ records, applied } = planImport(selected, existing, duplicateMode));
     if (!applied.length)
       throw new Error(
         '“Skip duplicates” would skip every selected row. Use “Add quantities to existing stock” to import this purchase, or choose “Keep as separate records”. Stock was not changed.',
@@ -233,6 +234,7 @@ export function applyInventoryImport(
         sourceKeys: undefined,
         bases: undefined,
         orderReference: orderReference.trim(),
+        separateOrder: check.separateOrder,
         lineKeys: applied.map((r) => r.lineKey),
         sourceLineKeys: applied.map((r) => r.sourceLineKey),
         lineBases: applied.map((r) => r.lineBase),
