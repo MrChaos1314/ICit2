@@ -115,6 +115,11 @@ test('keeps recovery for two independent inventories across reloads and switchin
   browser,
 }) => {
   await create(page, true);
+  const first = await download(page, true);
+  await button(page, 'Add one RP2040').click();
+  await button(page, 'Add one RP2040').click();
+  await expect(stock(page)).toContainText('14 pcs');
+  const current = await download(page, true);
   await close(page, true);
   const other = await browser.newPage();
   let copy;
@@ -132,7 +137,15 @@ test('keeps recovery for two independent inventories across reloads and switchin
   await open(page, true);
   await expect(stock(page)).toContainText('13 pcs');
   await close(page, true);
-  for (const count of [12, 13]) {
+  // A file for the archived inventory must warn against its own latest version.
+  await page.locator('input[type=file]').setInputFiles(first);
+  await expect(page.locator('.file-selection')).toContainText('other.icit');
+  page.once('dialog', (d) => d.dismiss());
+  await open(page, true);
+  const event = page.waitForEvent('download');
+  await button(page, 'Download unencrypted recovery copy').click();
+  expect((await readFile(await (await event).path())).equals(current.buffer)).toBe(true);
+  for (const count of [14, 13]) {
     await page.reload();
     const list = page.getByLabel('Local inventories');
     await expect(list.locator('option')).toHaveCount(2);

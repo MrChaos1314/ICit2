@@ -112,6 +112,29 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
       setBusy(false);
     }
   };
+  const downloadRecovery = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      // A waiting tab can still display an older snapshot, including its protection mode.
+      const saved = await cacheGet(selected || 'current');
+      if (!saved) throw new Error('Recovery list changed. Reload this page.');
+      setCache(saved);
+      if (
+        saved.inventoryId !== cache.inventoryId ||
+        saved.name !== cache.name ||
+        isPlainInventory(saved.bytes) !== isPlainInventory(cache.bytes)
+      )
+        throw new Error(
+          'Local recovery changed in another tab. Review the file before downloading.',
+        );
+      download(saved.bytes, saved.name || 'recovery.icit');
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async (e) => {
     e.preventDefault();
     if (loading || busy) return;
@@ -175,13 +198,17 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
       }
       const archived = fromList || list.find((item) => item.inventoryId === db.id)?.key;
       let previousRecovery = latest;
-      if (file && latest) {
+      if (mode === 'open' && file && latest) {
         const previous = archived ? await cacheGet(archived) : latest;
         const recovered = new Uint8Array(previous.bytes);
         if (recovered.length !== bytes.length || recovered.some((b, i) => b !== bytes[i])) {
           if (path && window.icitDesktop?.preserveRecovery)
             recoveryBackup = (await window.icitDesktop.preserveRecovery(recovered)).path;
           else {
+            // Cancellation must offer the exact recovery the prompt refers to,
+            // even when that inventory was not the most recently opened one.
+            setSelected(archived || '');
+            setCache(previous);
             const same = previous.inventoryId === db.id;
             const message = same
               ? 'This file may be older. Replace the different local recovery copy? Cancel to download that copy first.'
@@ -494,7 +521,8 @@ export default function Gate({ onOpen, theme, onToggleTheme }) {
             <button
               type="button"
               className="text-button"
-              onClick={() => download(cache.bytes, cache.name || 'recovery.icit')}
+              disabled={busy || loading}
+              onClick={downloadRecovery}
             >
               Download {isPlainInventory(cache.bytes) ? 'unencrypted' : 'encrypted'} recovery copy
             </button>

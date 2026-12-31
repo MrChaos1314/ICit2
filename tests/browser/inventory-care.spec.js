@@ -433,3 +433,33 @@ test('reviews, edits and deselects individual items beyond the first 500 while o
   await expect(row(page, 'Edited last included part')).toHaveCount(0);
   await expect(row(page, 'Demo500')).toHaveCount(0);
 });
+
+test('imports 20,000 parts, reopens the inventory and blocks a second receipt on page 200', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await page.goto('/');
+  await page.getByLabel('Protect this inventory with a password').uncheck();
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Create unencrypted inventory').click();
+  const lines = Array.from(
+    { length: 20000 },
+    (_, i) => 'Resistor ' + i + ',R' + i + ',C' + (10000 + i) + ',2',
+  );
+  const csv = ['Name,Manufacturer Part Number,LCSC Part Number,Quantity', ...lines].join('\n');
+  const lastPage = async () => {
+    await preview(page, csv);
+    await page.getByLabel('Preview page').selectOption({ label: '200' });
+    await expect(page.getByLabel('Row 20001 name', { exact: true })).toHaveValue('Resistor 19999');
+  };
+  await lastPage();
+  await button('Import selected parts').click();
+  await page.getByText(/20000 component records imported/).waitFor();
+  await button('Close inventory').click();
+  await button('Open without password').click();
+  await page.getByLabel('Search components').fill('C29999');
+  await expect(row(page, 'Resistor 19999')).toContainText('2 pcs');
+  await lastPage();
+  await expect(page.getByLabel('Select row 20001', { exact: true })).toBeDisabled();
+  await expect(button('Import selected parts')).toBeDisabled();
+});

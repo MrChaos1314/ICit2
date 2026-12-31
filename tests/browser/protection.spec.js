@@ -151,13 +151,11 @@ test('refreshes stale merge choices when local preferences change during review'
   try {
     await other.goto('/');
     await button(other, 'Open inventory').click();
-    await other
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'initial.icit',
-        mimeType: 'application/octet-stream',
-        buffer: original,
-      });
+    await other.locator('input[type=file]').setInputFiles({
+      name: 'initial.icit',
+      mimeType: 'application/octet-stream',
+      buffer: original,
+    });
     await button(other, 'Open without password').click();
     await button(other, 'Close inventory').waitFor();
     await button(other, 'Switch to dark mode').click();
