@@ -1,5 +1,35 @@
 # Verification
 
+## 2026-12-31 · Review fixes after 0.18.0
+
+The production build, **179 core and integration tests**, **53 Chromium workflows** and **both packaged Linux desktop workflows** passed. Testing used a clean source archive with Node 22 on Linux x86_64, isolated profiles, synthetic inventories and local Git repositories.
+
+The Debian package and Linux archive built successfully. The archive installer ran in a temporary directory with spaces, Unicode and literal shell characters in the path. The source launcher and both packaged desktop entries passed `desktop-file-validate`.
+
+The Windows x64 installer was built on Linux and installed into an isolated Wine prefix. Wine's PowerShell stub reported false positives during the running-app check. Disabling the stub for that test process let the unchanged installer use its fallback. The installer created the executable, uninstaller, Start menu and desktop shortcuts. The installed application archive matched Linux byte for byte. Native Windows execution remains unverified.
+
+| Review items | Regression coverage                                                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01, 02       | Desktop export keeps autosave on the working file. Save as switches it. Re-selecting a changed file refuses the overwrite. Repeated saves preserve the backup.                                                                              |
+| 03, 04, 09   | Waiting tabs see the latest counts in both protection modes. Independent inventories survive switching and reloads. Canceling a replacement offers the correct snapshot. A quota failure leaves recovery marked stale until retry succeeds. |
+| 06, 08       | An oversized SQLite transaction rolls back without stranding the session. A Git commit selects only the requested Unicode filename containing brackets.                                                                                     |
+| 07, 10, 05   | Repeated order lines can be skipped and resumed exactly once. Identical confirmed orders have separate progress. A stale merge refreshes before any records or attachments change.                                                          |
+| 11, 12       | Explicit supplier requirements include alternate listings. Conflicting packages and footprints trigger review.                                                                                                                              |
+| 13, 14       | An offline 501-line preview supports individual edits and exclusions on later pages. The 20,000-line test saves, reopens and checks the final line on page 200 against a second import.                                                     |
+| 15, 16       | Editor shortcuts submit the draft. Other dialogs isolate global shortcuts. The Linux launcher uses the local checkout path and one main category.                                                                                           |
+
+The original one-pass Node benchmark measured preparation for distinct rows with an empty inventory and **Skip duplicates**. All rows were retained. Times exclude file parsing, rendering, SQLite and saving.
+
+|   Rows | Before (ms) | After (ms) |
+| -----: | ----------: | ---------: |
+|  1,000 |          49 |          3 |
+|  2,000 |         165 |          5 |
+|  4,000 |         619 |          9 |
+| 10,000 |       3,975 |         16 |
+| 20,000 |      15,152 |         32 |
+
+A separate Chromium run with a generated 20,000-line CSV took 1.23 s to preview and reach the last page, 1.69 s to apply, persist and render, and 1.39 s to preview again against the populated inventory. These observations are machine-specific.
+
 Verified locally on 2026-12-30 for 0.18.0 (Linux x86_64)
 
 - All **169 core and integration tests** and **43 browser workflows** passed. Coverage includes legacy protected files, file identity, preferences, revisions, attachments and deleted records across protection changes. Wrong credentials, damaged files and missing keys are rejected.

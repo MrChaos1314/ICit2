@@ -28,6 +28,12 @@ git commit -m "Create encrypted component inventory"
 
 For another device, clone your data repository and open its `.icit` file in ICit2. Use the same encryption credentials. No GitHub access token is stored in the app. Never store the vault password in the repository.
 
+## Save destinations
+
+On desktop the first save or export attaches a file to a new inventory. After that, exporting to a different file writes a snapshot and leaves autosave and Git operations on the original. **Save as…** switches both to the chosen file for this session. The startup setting is independent. Selecting the working file again checks the same on-disk version as autosave. Identical bytes leave the existing backup untouched.
+
+The browser keeps a recovery copy per inventory. Use **Local inventories** on the opening screen to switch. A synced file and its exported copies share an inventory ID. If the bytes differ, cancel the replacement prompt to download local recovery before opening the other copy. If browser storage fills up, download your edits immediately, make space, then save again to update local recovery. Check that the warning clears before closing.
+
 ## Everyday workflow
 
 1. Before editing on another device, pull with your Git client and open the resulting file in ICit2. Do not open a stale browser recovery copy when you want the newly pulled file.
@@ -37,7 +43,7 @@ For another device, clone your data repository and open its `.icit` file in ICit
 Desktop **Sync & export → Git sync** provides:
 
 - **Check repository:** local branch, upstream, and working-tree status.
-- **Commit inventory:** stages and commits only the active inventory. Refuses unrelated staged files.
+- **Commit inventory:** stages and commits only the active inventory. Git treats the path literally, including brackets and non-ASCII characters. ICit2 refuses to commit when unrelated files are staged.
 - **Push commits:** uses normal `git push`; never force-pushes. Other commits already on the branch are also part of a normal push.
 - **Pull & lock:** permits only a clean tracked working tree and a fast-forward update. On success, the app locks and stores the newly pulled inventory for recovery. Reopen the disk file before continuing desktop autosave.
 - **Fetch copy to merge:** downloads the upstream version of the active vault into the merge review flow without changing the working tree or local branch.
@@ -48,7 +54,7 @@ A remote must already be configured, with an upstream branch and working noninte
 
 The encrypted binary is not text-mergeable. The app merges decrypted **records**, not encrypted byte streams.
 
-For copies from USB/cloud storage, open one copy, choose **Merge a copy**, select the other, and unlock it. Review concurrent changes and deletions, choose one complete version of each conflicting record, apply the merge, then export the result. Quantities are not summed automatically. Presets and attachments travel with the merge.
+For copies from USB/cloud storage, open one copy, choose **Merge a copy**, select the other, and unlock it. Review concurrent changes and deletions, choose one complete version of each conflicting record, apply the merge, then export the result. Quantities are not summed automatically. Presets and attachments travel with the merge. If local revisions change during review, the app discards the old choices and refreshes the comparison. Review the new conflicts before applying it again.
 
 For divergent Git branches, preserve both files first and perform the record merge before resolving Git’s binary conflict. Example for `inventory.icit` in an otherwise clean dedicated inventory repository:
 

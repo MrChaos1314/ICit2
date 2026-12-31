@@ -66,9 +66,11 @@ If your npm setup blocks dependency install scripts, run `node node_modules/elec
 
 New inventories use a username and a password of at least 12 characters by default. Keep both credentials because there is no password reset. To start without a password, uncheck **Protect this inventory with a password**. You can include four clearly marked example components to try things out.
 
-Choose **Sync & export** and export the complete `.icit` file. The button shows whether the file is encrypted. On desktop, saved edits then update that file automatically and keep a `.bak` copy.
+Choose **Sync & export** and export the complete `.icit` file. The button shows whether the file is encrypted. On desktop the first save sets the working file. Edits update it automatically and keep a `.bak` copy. Once a file is open, **Export** writes a copy and keeps autosave on the working file. **Save as…** changes the working file for the current session. The startup path stays unchanged.
 
-ICit2 keeps a recovery copy on this device using the same protection as the inventory. In the browser, export explicitly whenever you want to update the file you share or back up. Browser storage can be cleared or evicted, so keep an exported copy too.
+In the component editor, **Ctrl+S** (or **Cmd+S**) submits the draft. Outside dialogs it saves the inventory. **Ctrl+K** (or **Cmd+K**) focuses the library search when the library is active.
+
+ICit2 keeps a recovery copy on this device using the same protection as the inventory. In the browser, **Local inventories** lets you switch between saved inventories on the opening screen. Opening a differing file with the same inventory ID asks for confirmation before replacing its recovery copy. Cancel and download the saved copy first if you need to compare or merge them. Export explicitly whenever you want to update the file you share or back up. Browser storage can be cleared or evicted, so keep an exported copy too.
 
 On the desktop start screen, choose your saved `.icit` file and enable **Open this file automatically on this device**. ICit2 selects the latest copy at startup. Enter the credentials for a protected file or choose **Open without password** for an unencrypted one. Edits save back to the selected file. This also works with a local Nextcloud folder. Configure the path separately on each computer. No username or password is stored. To disable it, uncheck the option or choose **Forget startup file**.
 
@@ -92,7 +94,7 @@ For an order spreadsheet, choose **Import**, check the column mapping, and revie
 
 _After Preview import, check the selected rows and adjust their categories and quantities before adding them to your inventory._
 
-Import history helps stop the same order from being added twice, even if the file is renamed or its rows are rearranged. Partial imports can be finished later. For a separate purchase with identical contents, use a new order reference and confirm it is a new order. **Remember as already imported** registers an older order without changing stock.
+Import history helps stop the same order from being added twice, even if the file is renamed or its rows are rearranged. Review large sheets using the page selector. Edits and individual selections persist across pages. **Select all** and import apply to the entire sheet. **Skip duplicates** leaves skipped lines available, including repeated parts in the same order. For a separate purchase with identical contents, use a new order reference and confirm it is a new order. To finish a partial delivery, enter that same reference again and leave the new-purchase box unchecked. **Remember as already imported** registers an older order without changing stock.
 
 If a file is blocked by mistake, open **Import → Import history** or **Review matching history** from the warning. Remove the relevant history record, return to the preview, and choose **Add quantities to existing stock** after checking the rows. Removing history does not undo quantities already in your inventory.
 
@@ -158,7 +160,7 @@ The native desktop app needs no HTTP server.
 
 SQLite runs in memory. Protected files use AES-256-GCM. The [format](docs/FORMAT.md) and [security notes](docs/SECURITY.md) explain both storage modes.
 
-The limits are **200 MB per inventory** and **20 MB per attachment**. Inventory spreadsheets allow **20,000 rows**, and BOM imports **2,000 lines**, each within a 20 MB file. Saving serializes the whole database, so large model collections take more memory and time. URLs can be useful for larger resources.
+The limits are **200 MB per inventory** and **20 MB per attachment**. Inventory spreadsheets allow **20,000 rows**, and BOM imports **2,000 lines**, each within a 20 MB file. ICit2 checks the database size before committing changes. If a batch exceeds the limit, the entire batch rolls back and you can retry with smaller attachments. Saving serializes the whole database, so large model collections take more memory and time. URLs can be useful for larger resources.
 
 Old revisions and unused attachment bytes are retained for merging. Removing something from the interface does not erase it from old copies, backups, or Git history. A fresh inventory is needed if you want to leave that retained history behind.
 
