@@ -383,16 +383,13 @@ export default function App() {
   }, [vault, autoLock]);
   useEffect(() => {
     const handler = (e) => {
-      if (!vault) return;
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        e.preventDefault();
-        if (locking.current || pending.current || modal === 'transfer') return;
-        saveFile().catch((e) => setError(e.message));
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-        e.preventDefault();
-        searchRef.current?.focus();
-      }
+      if (!vault || e.defaultPrevented || !(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key !== 's' && key !== 'k') return;
+      e.preventDefault();
+      if (modal || locking.current) return;
+      if (key === 'k') searchRef.current?.focus();
+      else if (!pending.current && !e.repeat) saveFile().catch((e) => setError(e.message));
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);

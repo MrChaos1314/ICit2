@@ -4,11 +4,15 @@ import { safeUrl } from '../lib/model';
 
 export function Modal({ title, subtitle, children, onClose, wide = false, className = '' }) {
   const ref = useRef();
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     const previous = document.activeElement;
     ref.current?.querySelector('input,select,button,textarea')?.focus();
     const handler = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') close.current();
       if (e.key !== 'Tab') return;
       const nodes = [
         ...ref.current.querySelectorAll(
@@ -16,6 +20,11 @@ export function Modal({ title, subtitle, children, onClose, wide = false, classN
         ),
       ].filter((el) => el.getClientRects().length);
       if (!nodes.length) return;
+      if (!ref.current.contains(document.activeElement)) {
+        e.preventDefault();
+        nodes[e.shiftKey ? nodes.length - 1 : 0].focus();
+        return;
+      }
       if (e.shiftKey && document.activeElement === nodes[0]) {
         e.preventDefault();
         nodes.at(-1).focus();
@@ -30,7 +39,7 @@ export function Modal({ title, subtitle, children, onClose, wide = false, classN
       document.removeEventListener('keydown', handler);
       previous?.focus();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal-backdrop">
       <section

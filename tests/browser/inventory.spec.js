@@ -251,3 +251,36 @@ test('LCSC order categories can be fetched, reviewed, and corrected without chan
     'Embedded/Microcontrollers',
   );
 });
+
+test('shortcuts stay in dialogs and editor save submits the current draft', async ({ page }) => {
+  await createVault(page, true);
+  const downloads = [];
+  page.on('download', (file) => downloads.push(file));
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Edit RP2040').click();
+  const field = page.getByLabel('Component name *', { exact: true });
+  await field.fill('Updated controller');
+  await page.keyboard.press('Control+k');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Control+s');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(button('Edit Updated controller')).toBeVisible();
+  await button('Import').click();
+  for (const key of ['Control+k', 'Control+s', 'Meta+s', 'Meta+k']) {
+    await page.keyboard.press(key);
+    await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1);
+  }
+  await button('Cancel').click();
+  expect(downloads).toHaveLength(0);
+  await page.keyboard.press('Control+k');
+  await expect(page.getByLabel('Search components')).toBeFocused();
+  const event = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  await event;
+  expect(downloads).toHaveLength(1);
+  await button('Lock inventory').click();
+  await page.getByLabel('Vault username', { exact: true }).fill('test-user');
+  await page.getByLabel('Vault password', { exact: true }).fill('test-passphrase-123');
+  await button('Unlock inventory').click();
+  await expect(button('Edit Updated controller')).toBeVisible();
+});

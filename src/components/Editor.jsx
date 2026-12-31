@@ -204,7 +204,15 @@ export default function Editor({
       onClose={onClose}
       wide
     >
-      <form onSubmit={submit} className="editor-form">
+      <form
+        onSubmit={submit}
+        className="editor-form"
+        onKeyDown={(e) => {
+          if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+          e.preventDefault();
+          if (!busy && !e.repeat) e.currentTarget.requestSubmit();
+        }}
+      >
         <nav className="tabs" aria-label="Component sections">
           {['Details', 'Stock', 'Supplier', 'Attributes', 'Files & CAD', 'Notes'].map((t) => (
             <button
