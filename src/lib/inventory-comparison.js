@@ -1,4 +1,4 @@
-import { partKey, referenceList, candidateFor } from './bom';
+import { partKey, referenceList, candidateFor, supplierMatch } from './bom';
 import { componentIdentities } from './duplicates';
 
 const live = (components) => components.filter((c) => !c.deleted);
@@ -19,10 +19,13 @@ function conflicts(a, b) {
     if (partKey(a[field]) !== partKey(b[field]) && (a[field] || b[field]))
       reasons.push(`${label} differs or is missing.`);
   }
-  const packages = (c) => [c.package, c.kicad?.footprint].map(partKey).filter(Boolean);
-  const ap = packages(a),
-    bp = packages(b);
-  if ((ap.length || bp.length) && !ap.some((p) => bp.includes(p)))
+  const ap = partKey(a.package),
+    bp = partKey(b.package);
+  const af = partKey(a.kicad?.footprint),
+    bf = partKey(b.kicad?.footprint);
+  if (ap && bp && ap !== bp) reasons.push('Package differs.');
+  if (af && bf && af !== bf) reasons.push('Footprint differs.');
+  if (!(ap && bp) && !(af && bf) && (ap || af) !== (bp || bf))
     reasons.push('Package / footprint differs or is missing.');
   return reasons;
 }
@@ -33,7 +36,7 @@ export function createInventoryMatcher(components) {
       if (!index.has(key)) index.set(key, new Map());
       index.get(key).set(c.id, c);
     }
-  return (source) => {
+  return (source, bomRow) => {
     const keys = identityKeys(source),
       found = new Map();
     for (const key of keys) for (const [id, c] of index.get(key) || []) found.set(id, c);
@@ -58,7 +61,18 @@ export function createInventoryMatcher(components) {
           'Multiple records share these identifiers. Review the bins or conflicting part numbers.',
         ],
       };
-    const reasons = conflicts(source, candidates[0]);
+    const candidate = candidates[0];
+    // BOM imports use a single field for either a package or a KiCad footprint.
+    const footprint = partKey(bomRow?.package);
+    const requested =
+      footprint && footprint === partKey(candidate.kicad?.footprint)
+        ? { ...source, package: '', kicad: { footprint } }
+        : source;
+    const reasons = conflicts(requested, candidate);
+    if (bomRow) {
+      const { warning } = supplierMatch(bomRow, candidate);
+      if (warning) reasons.push(warning);
+    }
     return {
       status: reasons.length ? 'review' : 'match',
       candidates,
@@ -152,8 +166,8 @@ export function compareProject(project, current, other, boards) {
       };
     } else if (row.componentId) {
       own = { status: 'review', reasons: ['The saved component is no longer in this inventory.'] };
-    } else own = matchCurrent(requirement);
-    return { row, needed, reasons, current: own, other: matchOther(requirement) };
+    } else own = matchCurrent(requirement, row);
+    return { row, needed, reasons, current: own, other: matchOther(requirement, row) };
   });
   const sides = {};
   for (const side of ['current', 'other']) {

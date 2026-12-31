@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createBomMatcher } from '../src/lib/bom';
 import { newComponent } from '../src/lib/model';
 import { compareInventories, compareProject } from '../src/lib/inventory-comparison';
 
@@ -59,6 +60,15 @@ describe('read-only inventory comparison', () => {
         compare(a, { ...part(), supplier: 'LCSC', supplierPart: 'C123', [field]: value }).status,
       ).toBe('review');
   });
+  it('checks package and footprint independently', () => {
+    const a = part({ package: '0402', kicad: { footprint: 'Resistor_SMD:R_0402_1005Metric' } });
+    expect(compare(a, part({ package: '0805', kicad: a.kicad })).status).toBe('review');
+    expect(compare(a, part({ package: '0402', kicad: { footprint: 'Different' } })).status).toBe(
+      'review',
+    );
+    const request = project(line(a, { package: a.kicad.footprint }));
+    expect(compareProject(request, [a], [a], 1).canBuild.other).toBe(true);
+  });
   it('flags duplicates on either side without pooling quantities', () => {
     expect(compareInventories([part()], [part(), part()])[0].status).toBe('review');
     const results = compareInventories([part(), part()], [part()]);
@@ -74,6 +84,28 @@ describe('read-only inventory comparison', () => {
 });
 
 describe('project availability in separate inventories', () => {
+  it('checks an explicit supplier and SKU even for exact MPNs, including alternate suppliers', () => {
+    const sku = { supplier: 'LCSC', supplierPart: 'C123' };
+    const a = part(sku);
+    const b = part({ ...sku, supplierPart: 'C456' });
+    const requested = line(a, sku);
+    expect(compareProject(project(requested), [a], [b], 1).canBuild).toEqual({
+      current: true,
+      other: false,
+    });
+    expect(compareProject(project(line(a)), [a], [b], 1).canBuild.other).toBe(true);
+    for (const c of [b, part({ ...sku, supplier: 'Other' }), part()]) {
+      const result = compareProject(project({ ...requested, componentId: '' }), [c], [c], 1);
+      expect(result.canBuild).toEqual({ current: false, other: false });
+      expect(createBomMatcher([c]).select(requested)).toBe('');
+    }
+    const alternate = { ...b, alternateSuppliers: [{ supplier: ' lcsc ', supplierPart: 'c123' }] };
+    expect(compareProject(project(requested), [a], [alternate], 1).canBuild.other).toBe(true);
+    expect(createBomMatcher([alternate]).select({ ...requested, mpn: '' })).toBe(alternate.id);
+    expect(
+      compareProject(project({ ...requested, supplier: '' }), [a], [alternate], 1).canBuild.other,
+    ).toBe(false);
+  });
   it('aggregates repeated requirements before comparing stock for each inventory', () => {
     const a = part(),
       b = part({ stock: { mode: 'exact', count: 5 } });

@@ -1,4 +1,5 @@
 import Fuse from 'fuse.js';
+import { componentIdentities } from './duplicates';
 import { LEVELS } from './model';
 import { readWorkbook } from './importers';
 
@@ -194,12 +195,25 @@ function packageFamily(value) {
     ''
   );
 }
+export function supplierMatch(row, component) {
+  const part = partKey(row.supplierPart),
+    supplier = partKey(row.supplier);
+  if (!part) return { sameSku: false, exactSku: false };
+  const matches = componentIdentities(component).filter((i) => partKey(i.supplierPart) === part);
+  const exactSku = !!supplier && matches.some((i) => partKey(i.supplier) === supplier);
+  return {
+    sameSku: matches.length > 0,
+    exactSku,
+    warning: exactSku
+      ? ''
+      : matches.length
+        ? 'Supplier identity is missing or differs.'
+        : 'Supplier part number differs or is missing.',
+  };
+}
 export function candidateFor(row, component) {
   const exactMpn = !!row.mpn && partKey(row.mpn) === partKey(component.mpn);
-  const sameSku =
-    !!row.supplierPart && partKey(row.supplierPart) === partKey(component.supplierPart);
-  const exactSku =
-    sameSku && !!row.supplier && partKey(row.supplier) === partKey(component.supplier);
+  const { sameSku, exactSku, warning } = supplierMatch(row, component);
   const exactName =
     !!row.value && [component.name, component.mpn].some((v) => partKey(v) === partKey(row.value));
   const warnings = [];
@@ -209,12 +223,7 @@ export function candidateFor(row, component) {
         ? `MPN differs: BOM ${row.mpn}; inventory ${component.mpn}.`
         : 'Inventory has no manufacturer part number to verify.',
     );
-  if (row.supplierPart && (!sameSku || !exactSku))
-    warnings.push(
-      !sameSku
-        ? 'Supplier part number differs or is missing.'
-        : 'Supplier identity is missing or differs.',
-    );
+  if (warning) warnings.push(warning);
   if (row.manufacturer && partKey(row.manufacturer) !== partKey(component.manufacturer))
     warnings.push('Manufacturer differs or is missing; verify the part.');
   const requested = partKey(row.package),
@@ -253,7 +262,7 @@ export function candidateFor(row, component) {
 export function createBomMatcher(components) {
   const byKey = new Map();
   for (const c of components)
-    for (const v of [c.mpn, c.supplierPart, c.name])
+    for (const v of [c.mpn, c.name, ...componentIdentities(c).map((i) => i.supplierPart)])
       if (v) {
         const key = partKey(v);
         if (!byKey.has(key)) byKey.set(key, new Map());
