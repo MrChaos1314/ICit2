@@ -405,3 +405,31 @@ test('flags repeats within the sheet and leaves skipped lines available', async 
   await page.getByRole('button', { name: 'Add quantities to existing stock' }).click();
   await expect(row(page, 'Resistor')).toContainText('12 pcs');
 });
+
+test('reviews, edits and deselects individual items beyond the first 500 while offline', async ({
+  page,
+  context,
+}) => {
+  await create(page);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await context.setOffline(true);
+  const entries = Array.from({ length: 501 }, (_, n) => 'Demo' + n + ',C' + (10000 + n) + ',2');
+  await preview(page, ['Name,LCSC Part Number,Quantity', ...entries].join('\n'));
+  await page.getByText(/501 selected/).waitFor();
+  await page.getByLabel('Preview page').selectOption({ label: '6' });
+  await expect(page.getByLabel('Row 502 name')).toHaveValue('Demo500');
+  const last = page.getByLabel('Select row 502', { exact: true });
+  await last.uncheck();
+  await expect(page.getByText(/500 selected/)).toBeVisible();
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  await page.getByLabel('Row 501 name').fill('Edited last included part');
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(last).not.toBeChecked();
+  await page.getByRole('button', { name: 'Import selected parts' }).click();
+  await expect(page.getByText(/500 component records imported/)).toBeVisible();
+  await page.getByLabel('Search components').fill('C10499');
+  await expect(row(page, 'Edited last included part')).toBeVisible();
+  await page.getByLabel('Search components').fill('C10500');
+  await expect(row(page, 'Edited last included part')).toHaveCount(0);
+  await expect(row(page, 'Demo500')).toHaveCount(0);
+});

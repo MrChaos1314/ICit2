@@ -64,7 +64,8 @@ import { cacheSet, cacheClear, download } from './lib/storage';
 import { searchComponents } from './lib/search';
 import { checkCount, countStatus } from './lib/counting';
 import { applyReviewedMerge } from './lib/inventory-merge';
-import { applyInventoryImport, removeImportHistory } from './lib/import-history';
+import { importPurchase } from './lib/import-task';
+import { removeImportHistory } from './lib/import-history';
 import { applyDuplicateMerge } from './lib/duplicates';
 import CountDialog from './components/CountDialog';
 import DuplicateDialog from './components/DuplicateDialog';
@@ -401,6 +402,10 @@ export default function App() {
     setSelectedIds(new Set());
   }, [query, category, scope, stockFilter]);
   const components = useMemo(() => vault?.db.records('component') || [], [vault, version]);
+  const importHistory = useMemo(
+    () => (modal === 'import' ? vault?.db.records('import') : []),
+    [modal, vault, version],
+  );
   const presets = useMemo(() => vault?.db.records('preset') || [], [vault, version]);
   const filtered = useMemo(() => {
     let list = searchComponents(components, query).filter(
@@ -1259,7 +1264,7 @@ export default function App() {
       {modal === 'import' && (
         <ImportDialog
           existing={components}
-          history={vault.db.records('import')}
+          history={importHistory}
           onRemoveHistory={async (id) => {
             removeImportHistory(vault.db, id);
             await changed();
@@ -1272,8 +1277,8 @@ export default function App() {
             setModal('editor');
             setNotice(message);
           }}
-          onImport={async (request) => {
-            const { records, receipt } = applyInventoryImport(vault.db, request);
+          onImport={async (request, signal) => {
+            const { records, receipt } = await importPurchase(vault.db, request, signal);
             await changed();
             closeModal();
             setNotice(

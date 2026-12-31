@@ -3,6 +3,22 @@ import * as XLSX from 'xlsx';
 import { readWorkbook, mapImportRows, prepareImport, exportWorkbook } from '../src/lib/importers';
 import { newComponent } from '../src/lib/model';
 describe('spreadsheet imports', () => {
+  it('indexes a full 20,000-line order and matches it against the resulting inventory', () => {
+    const rows = Array.from({ length: 20000 }, (_, i) => ({
+      selected: true,
+      component: {
+        ...newComponent(),
+        name: 'Resistor ' + i,
+        mpn: 'R' + i,
+        supplierPart: 'C' + i,
+        supplier: 'LCSC',
+      },
+    }));
+    const records = prepareImport(rows, [], 'skip');
+    expect(records).toHaveLength(20000);
+    expect(records.at(-1).supplierPart).toBe('C19999');
+    expect(prepareImport(rows, records, 'skip')).toEqual([]);
+  });
   it('ignores retired location columns without losing other imported attributes', () => {
     const wb = readWorkbook(
       new TextEncoder().encode('MPN,Quantity,Storage location,Voltage\nTEST,4,Drawer A,3.3 V'),

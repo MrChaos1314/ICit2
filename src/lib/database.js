@@ -37,9 +37,13 @@ export async function openDatabase(bytes) {
           'This change would exceed the 200 MB inventory limit. No changes were applied. Use smaller files or a separate inventory.',
         );
     };
+    let generation = 0;
     let writing = false;
     const api = {
       db,
+      get generation() {
+        return generation;
+      },
       id: db.exec("SELECT value FROM meta WHERE key='vaultId'")[0]?.values[0][0],
       records(kind, includeDeleted = false) {
         const stmt = db.prepare(
@@ -101,6 +105,7 @@ export async function openDatabase(bytes) {
           const result = fn();
           checkSize();
           db.run('COMMIT');
+          generation++;
           return result;
         } catch (e) {
           db.run('ROLLBACK');

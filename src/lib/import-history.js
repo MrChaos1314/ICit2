@@ -168,8 +168,9 @@ export function removeImportHistory(db, id) {
   // Components and their stock belong to separate records and are left untouched.
   return receipt.deleted ? receipt : db.remove(receipt);
 }
-export function applyInventoryImport(
-  db,
+export function buildInventoryImport(
+  existing,
+  history,
   {
     rows,
     identity,
@@ -184,68 +185,76 @@ export function applyInventoryImport(
     throw new Error('Preview the file again before importing.');
   if (!['skip', 'add-stock', 'separate'].includes(duplicateMode))
     throw new Error('Choose how to handle matching parts.');
-  let receipt,
-    records = [];
-  db.transaction(() => {
-    const check = inspectImport(identity, orderReference, db.records('import'), differentOrder);
-    if (check.requiresNewOrder)
-      throw new Error('A different order needs a new, unique order reference.');
-    const selected = rows
-      .map((r, i) => ({
-        ...r,
-        lineKey: identity.keys[i],
-        sourceLineKey: identity.sourceKeys[i],
-        lineBase: identity.bases[i],
-      }))
-      .filter(
-        (r) =>
-          r.selected &&
-          !r.error &&
-          !check.used.has(r.lineKey) &&
-          !check.usedSources.has(r.sourceLineKey) &&
-          !check.usedBases.has(r.lineBase) &&
-          !check.usedRowNumbers.has(r.rowNumber),
-      );
-    if (!selected.length)
-      throw new Error('These selected order lines were already imported. Stock was not changed.');
-    const existing = db.records('component');
-    const index =
-      !registerOnly && duplicateMode !== 'skip' && !acknowledgeExisting
-        ? importIndex(existing)
-        : null;
-    if (index && selected.some((r) => index.has(r.component)))
-      throw new Error(
-        'Confirm that matching parts belong to a new purchase before adding stock or separate records.',
-      );
-    let applied = selected;
-    if (!registerOnly) ({ records, applied } = planImport(selected, existing, duplicateMode));
-    if (!applied.length)
-      throw new Error(
-        '“Skip duplicates” would skip every selected row. Use “Add quantities to existing stock” to import this purchase, or choose “Keep as separate records”. Stock was not changed.',
-      );
-    records.forEach((c) => db.put(c));
-    receipt = db.put(
-      validateImportReceipt({
-        id: crypto.randomUUID(),
-        kind: 'import',
-        name: orderReference.trim() || identity.filename,
-        ...identity,
-        keys: undefined,
-        sourceKeys: undefined,
-        bases: undefined,
-        orderReference: orderReference.trim(),
-        separateOrder: check.separateOrder,
-        lineKeys: applied.map((r) => r.lineKey),
-        sourceLineKeys: applied.map((r) => r.sourceLineKey),
-        lineBases: applied.map((r) => r.lineBase),
-        rowNumbers: applied.map((r) => r.rowNumber),
-        componentIds: records.map((r) => r.id),
-        action: registerOnly ? 'registered' : 'import',
-        duplicateMode,
-        importedAt: new Date().toISOString(),
-        recordCount: records.length,
-      }),
+  let records = [];
+  const check = inspectImport(identity, orderReference, history, differentOrder);
+  if (check.requiresNewOrder)
+    throw new Error('A different order needs a new, unique order reference.');
+  const selected = rows
+    .map((r, i) => ({
+      ...r,
+      lineKey: identity.keys[i],
+      sourceLineKey: identity.sourceKeys[i],
+      lineBase: identity.bases[i],
+    }))
+    .filter(
+      (r) =>
+        r.selected &&
+        !r.error &&
+        !check.used.has(r.lineKey) &&
+        !check.usedSources.has(r.sourceLineKey) &&
+        !check.usedBases.has(r.lineBase) &&
+        !check.usedRowNumbers.has(r.rowNumber),
     );
+  if (!selected.length)
+    throw new Error('These selected order lines were already imported. Stock was not changed.');
+  const index =
+    !registerOnly && duplicateMode !== 'skip' && !acknowledgeExisting
+      ? importIndex(existing)
+      : null;
+  if (index && selected.some((r) => index.has(r.component)))
+    throw new Error(
+      'Confirm that matching parts belong to a new purchase before adding stock or separate records.',
+    );
+  let applied = selected;
+  if (!registerOnly) ({ records, applied } = planImport(selected, existing, duplicateMode));
+  if (!applied.length)
+    throw new Error(
+      '“Skip duplicates” would skip every selected row. Use “Add quantities to existing stock” to import this purchase, or choose “Keep as separate records”. Stock was not changed.',
+    );
+  const receipt = validateImportReceipt({
+    id: crypto.randomUUID(),
+    kind: 'import',
+    name: orderReference.trim() || identity.filename,
+    ...identity,
+    keys: undefined,
+    sourceKeys: undefined,
+    bases: undefined,
+    orderReference: orderReference.trim(),
+    separateOrder: check.separateOrder,
+    lineKeys: applied.map((r) => r.lineKey),
+    sourceLineKeys: applied.map((r) => r.sourceLineKey),
+    lineBases: applied.map((r) => r.lineBase),
+    rowNumbers: applied.map((r) => r.rowNumber),
+    componentIds: records.map((r) => r.id),
+    action: registerOnly ? 'registered' : 'import',
+    duplicateMode,
+    importedAt: new Date().toISOString(),
+    recordCount: records.length,
   });
   return { receipt, records };
+}
+
+export function commitInventoryImport(db, { receipt, records }, generation) {
+  return db.transaction(() => {
+    if (generation !== db.generation)
+      throw new Error(
+        'Inventory changed while preparing the import. Review the rows and try again.',
+      );
+    records.forEach((c) => db.put(c));
+    return { receipt: db.put(receipt), records };
+  });
+}
+export function applyInventoryImport(db, request) {
+  const plan = buildInventoryImport(db.records('component'), db.records('import'), request);
+  return commitInventoryImport(db, plan, db.generation);
 }

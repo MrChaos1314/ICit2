@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload, FileSpreadsheet, Link, Check, Download, Trash2 } from 'lucide-react';
 import { Modal, Field, Notice, Busy } from './common';
-import { IMPORT_FIELDS, readWorkbook, mapImportRows, importIndex } from '../lib/importers';
+import { IMPORT_FIELDS, importIndex } from '../lib/importers';
 import { fetchCategoryFor, fetchSupplier, parseSupplierHTML } from '../lib/suppliers';
 import { fetchSupplierImage } from '../lib/supplier-images';
 import { readFile, download } from '../lib/storage';
 import { CATEGORIES, validateComponent } from '../lib/model';
-import { importIdentity, inspectImport, detectedOrder } from '../lib/import-history';
+import { importTask } from '../lib/import-task';
+import { inspectImport, detectedOrder } from '../lib/import-history';
 
+const PAGE_SIZE = 100;
 export default function ImportDialog({
   existing,
   history,
@@ -16,6 +18,14 @@ export default function ImportDialog({
   onDraft,
   onClose,
 }) {
+  const tasks = useRef(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    tasks.current = controller;
+    return () => controller.abort();
+  }, []);
+  const [page, setPage] = useState(0);
+  const start = page * PAGE_SIZE;
   const [identity, setIdentity] = useState(null),
     [orderReference, setOrderReference] = useState(''),
     [differentOrder, setDifferentOrder] = useState(false),
@@ -38,15 +48,18 @@ export default function ImportDialog({
     setBusy(true);
     setError('');
     try {
-      await onImport({
-        rows,
-        identity,
-        orderReference,
-        differentOrder,
-        duplicateMode: options.duplicateMode ?? duplicates,
-        acknowledgeExisting: options.acknowledgeExisting ?? acknowledgeExisting,
-        registerOnly,
-      });
+      await onImport(
+        {
+          rows,
+          identity,
+          orderReference,
+          differentOrder,
+          duplicateMode: options.duplicateMode ?? duplicates,
+          acknowledgeExisting: options.acknowledgeExisting ?? acknowledgeExisting,
+          registerOnly,
+        },
+        tasks.current.signal,
+      );
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -95,7 +108,7 @@ export default function ImportDialog({
     setBusy(true);
     setFetchingCategories(true);
     setError('');
-    const selected = eligible(rows);
+    const selected = selectedRows;
     let completed = 0,
       found = 0;
     for (const row of selected) {
@@ -143,19 +156,19 @@ export default function ImportDialog({
     setBusy(false);
   };
   const existingIndex = useMemo(() => importIndex(existing), [existing]);
-  const duplicateCount = useMemo(
-    () => rows?.filter((r) => existingIndex.has(r.component)).length || 0,
-    [rows, existingIndex],
-  );
-  const selectedRows = eligible(rows);
-  const selectedDuplicateCount = selectedRows.filter((r) => existingIndex.has(r.component)).length;
-  const repeated = new Set();
-  const orderIndex = importIndex();
-  for (const row of selectedRows) {
-    if (orderIndex.has(row.component)) repeated.add(row);
-    else if (duplicates !== 'skip' || !existingIndex.has(row.component))
-      orderIndex.add(row.component);
-  }
+  const { selectedRows, duplicateCount, selectedDuplicateCount, repeated } = useMemo(() => {
+    const selectedRows = eligible(rows);
+    const repeated = new Set();
+    const orderIndex = importIndex();
+    let selectedDuplicateCount = 0;
+    const matches = new Set(rows?.filter((row) => existingIndex.has(row.component)));
+    for (const row of selectedRows) {
+      if (matches.has(row)) selectedDuplicateCount++;
+      if (orderIndex.has(row.component)) repeated.add(row);
+      else if (duplicates !== 'skip' || !matches.has(row)) orderIndex.add(row.component);
+    }
+    return { selectedRows, duplicateCount: matches.size, selectedDuplicateCount, repeated };
+  }, [rows, existingIndex, check, identity, duplicates]);
   const allSelectedSkipped =
     duplicates === 'skip' &&
     selectedRows.length > 0 &&
@@ -191,7 +204,7 @@ export default function ImportDialog({
     try {
       const file = e.target.files[0],
         bytes = await readFile(file, 20 * 1024 * 1024);
-      const wb = readWorkbook(bytes);
+      const wb = await importTask({ task: 'read', source: bytes }, tasks.current.signal);
       setSource(bytes);
       setFilename(file.name);
       setWorkbook(wb);
@@ -203,10 +216,15 @@ export default function ImportDialog({
       setBusy(false);
     }
   };
-  const reread = (sheet, row) => {
+  const reread = async (sheet, row) => {
+    setBusy(true);
+    setError('');
     try {
       setFetchProgress('');
-      const wb = readWorkbook(source, sheet, row);
+      const wb = await importTask(
+        { task: 'read', source, sheet, headerRow: row },
+        tasks.current.signal,
+      );
       setWorkbook(wb);
       setMapping(wb.mapping);
       setRows(null);
@@ -216,6 +234,8 @@ export default function ImportDialog({
       setAcknowledgeExisting(false);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusy(false);
     }
   };
   const extract = async (html) => {
@@ -379,15 +399,12 @@ export default function ImportDialog({
                     setError('');
                     setBusy(true);
                     try {
-                      const preview = mapImportRows(workbook.rows, mapping, supplier);
-                      const id = await importIdentity(
-                        source,
-                        workbook,
-                        preview,
-                        supplier,
-                        filename,
+                      const { preview, identity } = await importTask(
+                        { task: 'preview', source, workbook, mapping, supplier, filename },
+                        tasks.current.signal,
                       );
-                      setIdentity(id);
+                      setIdentity(identity);
+                      setPage(0);
                       setRows(preview);
                     } catch (e) {
                       setError(e.message);
@@ -410,7 +427,7 @@ export default function ImportDialog({
                         {repeated.size} repeated {repeated.size === 1 ? 'line' : 'lines'} in this
                         order.
                         {duplicates === 'skip' &&
-                          ' Skipped lines stay available for a later import. Choose Add quantities to count all selected lines.'}
+                          ' Skipped lines stay available for a later import. Choose Add imported exact quantities to count all selected lines.'}
                       </Notice>
                     )}
                     {check.receipts.length > 0 && (
@@ -504,7 +521,7 @@ export default function ImportDialog({
                     )}
                     <button
                       className="button secondary top-space"
-                      disabled={!eligible(rows).length}
+                      disabled={!selectedRows.length}
                       onClick={fetchCategories}
                     >
                       <Link size={16} />
@@ -515,7 +532,46 @@ export default function ImportDialog({
                       need a mapped product URL. Browser restrictions or supplier protection may
                       prevent fetching. You can always select categories manually.
                     </p>
-                    <div className="import-table-wrap">
+                    {rows.length > PAGE_SIZE && (
+                      <div className="button-row top-space">
+                        <button
+                          className="button secondary"
+                          disabled={!page}
+                          onClick={() => setPage(page - 1)}
+                        >
+                          Previous page
+                        </button>
+                        <label>
+                          Page{' '}
+                          <select
+                            aria-label="Preview page"
+                            value={page}
+                            onChange={(e) => setPage(Number(e.target.value))}
+                          >
+                            {Array.from(
+                              { length: Math.ceil(rows.length / PAGE_SIZE) },
+                              (_, index) => (
+                                <option key={index} value={index}>
+                                  {index + 1}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        <button
+                          className="button secondary"
+                          disabled={start + PAGE_SIZE >= rows.length}
+                          onClick={() => setPage(page + 1)}
+                        >
+                          Next page
+                        </button>
+                        <span className="small muted" aria-live="polite">
+                          Showing {start + 1}–{Math.min(start + PAGE_SIZE, rows.length)} of{' '}
+                          {rows.length}. Select all and import apply across pages.
+                        </span>
+                      </div>
+                    )}
+                    <div className="import-table-wrap" key={page}>
                       <table className="import-table">
                         <thead>
                           <tr>
@@ -545,123 +601,121 @@ export default function ImportDialog({
                           </tr>
                         </thead>
                         <tbody>
-                          {rows.slice(0, 500).map((r, i) => (
-                            <tr key={r.rowNumber}>
-                              <td>
-                                <input
-                                  aria-label={`Select row ${r.rowNumber}`}
-                                  type="checkbox"
-                                  checked={r.selected && !processed(r, i)}
-                                  disabled={!!r.error || processed(r, i)}
-                                  onChange={(e) =>
-                                    setRows((rs) =>
-                                      rs.map((x, j) =>
-                                        i === j ? { ...x, selected: e.target.checked } : x,
-                                      ),
-                                    )
-                                  }
-                                />
-                              </td>
-                              <td>
-                                <input
-                                  aria-label={`Row ${r.rowNumber} name`}
-                                  value={r.component.name}
-                                  onChange={(e) =>
-                                    updatePreview(
-                                      i,
-                                      (c) => ({ ...c, name: e.target.value }),
-                                      'name',
-                                    )
-                                  }
-                                />
-                              </td>
-                              <td>{r.component.mpn || r.component.supplierPart || '—'}</td>
-                              <td>
-                                <select
-                                  aria-label={`Row ${r.rowNumber} category`}
-                                  value={r.component.category}
-                                  onChange={(e) =>
-                                    updatePreview(
-                                      i,
-                                      (c) => ({
-                                        ...c,
-                                        category: e.target.value,
-                                        categoryOrigin: { mode: 'manual' },
-                                      }),
-                                      'category',
-                                    )
-                                  }
-                                >
-                                  {CATEGORIES.map((c) => (
-                                    <option key={c}>{c}</option>
-                                  ))}
-                                </select>
-                                {r.component.attributes.find(
-                                  (a) => a.name === 'Supplier category',
-                                ) && (
-                                  <small className="import-category-source">
-                                    {
-                                      r.component.attributes.find(
-                                        (a) => a.name === 'Supplier category',
-                                      ).value
+                          {rows.slice(start, start + PAGE_SIZE).map((r, offset) => {
+                            const i = start + offset;
+                            return (
+                              <tr key={r.rowNumber}>
+                                <td>
+                                  <input
+                                    aria-label={`Select row ${r.rowNumber}`}
+                                    type="checkbox"
+                                    checked={r.selected && !processed(r, i)}
+                                    disabled={!!r.error || processed(r, i)}
+                                    onChange={(e) =>
+                                      setRows((rs) =>
+                                        rs.map((x, j) =>
+                                          i === j ? { ...x, selected: e.target.checked } : x,
+                                        ),
+                                      )
                                     }
-                                  </small>
-                                )}
-                              </td>
-                              <td>
-                                <input
-                                  aria-label={`Row ${r.rowNumber} quantity`}
-                                  type="number"
-                                  min="0"
-                                  placeholder="Unknown"
-                                  value={
-                                    r.component.stock.mode === 'exact'
-                                      ? r.component.stock.count
-                                      : ''
-                                  }
-                                  onChange={(e) =>
-                                    updatePreview(
-                                      i,
-                                      (c) => ({
-                                        ...c,
-                                        stock: {
-                                          ...c.stock,
-                                          mode: e.target.value === '' ? 'level' : 'exact',
-                                          count: Number(e.target.value),
-                                          level: 'Unknown',
-                                        },
-                                      }),
-                                      'count',
-                                    )
-                                  }
-                                />
-                              </td>
-                              <td>
-                                <span className={r.error ? 'text-danger' : 'muted'}>
-                                  {r.error ||
-                                    (processed(r, i) ? 'Already imported' : '') ||
-                                    (repeated.has(r)
-                                      ? 'Repeated in this order'
-                                      : existingIndex.has(r.component)
-                                        ? 'Duplicate'
-                                        : 'Ready')}
-                                </span>
-                                {r.categoryFetchNote && (
-                                  <small className="import-category-source">
-                                    {r.categoryFetchNote}
-                                  </small>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
+                                  />
+                                </td>
+                                <td>
+                                  <input
+                                    aria-label={`Row ${r.rowNumber} name`}
+                                    value={r.component.name}
+                                    onChange={(e) =>
+                                      updatePreview(
+                                        i,
+                                        (c) => ({ ...c, name: e.target.value }),
+                                        'name',
+                                      )
+                                    }
+                                  />
+                                </td>
+                                <td>{r.component.mpn || r.component.supplierPart || '—'}</td>
+                                <td>
+                                  <select
+                                    aria-label={`Row ${r.rowNumber} category`}
+                                    value={r.component.category}
+                                    onChange={(e) =>
+                                      updatePreview(
+                                        i,
+                                        (c) => ({
+                                          ...c,
+                                          category: e.target.value,
+                                          categoryOrigin: { mode: 'manual' },
+                                        }),
+                                        'category',
+                                      )
+                                    }
+                                  >
+                                    {CATEGORIES.map((c) => (
+                                      <option key={c}>{c}</option>
+                                    ))}
+                                  </select>
+                                  {r.component.attributes.find(
+                                    (a) => a.name === 'Supplier category',
+                                  ) && (
+                                    <small className="import-category-source">
+                                      {
+                                        r.component.attributes.find(
+                                          (a) => a.name === 'Supplier category',
+                                        ).value
+                                      }
+                                    </small>
+                                  )}
+                                </td>
+                                <td>
+                                  <input
+                                    aria-label={`Row ${r.rowNumber} quantity`}
+                                    type="number"
+                                    min="0"
+                                    placeholder="Unknown"
+                                    value={
+                                      r.component.stock.mode === 'exact'
+                                        ? r.component.stock.count
+                                        : ''
+                                    }
+                                    onChange={(e) =>
+                                      updatePreview(
+                                        i,
+                                        (c) => ({
+                                          ...c,
+                                          stock: {
+                                            ...c.stock,
+                                            mode: e.target.value === '' ? 'level' : 'exact',
+                                            count: Number(e.target.value),
+                                            level: 'Unknown',
+                                          },
+                                        }),
+                                        'count',
+                                      )
+                                    }
+                                  />
+                                </td>
+                                <td>
+                                  <span className={r.error ? 'text-danger' : 'muted'}>
+                                    {r.error ||
+                                      (processed(r, i) ? 'Already imported' : '') ||
+                                      (repeated.has(r)
+                                        ? 'Repeated in this order'
+                                        : existingIndex.has(r.component)
+                                          ? 'Duplicate'
+                                          : 'Ready')}
+                                  </span>
+                                  {r.categoryFetchNote && (
+                                    <small className="import-category-source">
+                                      {r.categoryFetchNote}
+                                    </small>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
-                    {rows.length > 500 && (
-                      <p className="small muted">
-                        Preview shows the first 500 rows. All selected valid rows will be imported.
-                      </p>
-                    )}
                   </>
                 )}
               </>

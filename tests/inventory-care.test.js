@@ -17,6 +17,8 @@ import { readWorkbook, mapImportRows, duplicateOf } from '../src/lib/importers';
 import {
   importIdentity,
   applyInventoryImport,
+  buildInventoryImport,
+  commitInventoryImport,
   inspectImport,
   detectedOrder,
   removeImportHistory,
@@ -116,6 +118,18 @@ describe('bulk owned-stock changes', () => {
 });
 
 describe('file and order import history', () => {
+  it('refuses a prepared order after a concurrent stock edit', async () => {
+    const db = await openDatabase();
+    const req = await request();
+    const c = db.put(req.rows[0].component);
+    const version = db.generation;
+    const plan = buildInventoryImport([c], [], req);
+    db.put({ ...c, stock: { ...c.stock, count: 21 } });
+    expect(() => commitInventoryImport(db, plan, version)).toThrow('Inventory changed');
+    expect(db.records('component').map((c) => c.stock.count)).toEqual([21]);
+    expect(db.records('import')).toEqual([]);
+    db.close();
+  });
   it('forgets a receipt without touching stock, persists removal, and allows a reviewed reimport', async () => {
     const db = await openDatabase(),
       req = await request();
